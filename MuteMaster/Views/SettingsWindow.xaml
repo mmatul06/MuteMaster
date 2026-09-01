@@ -362,7 +362,7 @@
                                 <TextBlock Text="Mute mic" Style="{StaticResource RowLabel}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <TextBox x:Name="HotkeyMicBox" Style="{StaticResource HotkeyBox}"
-                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" Tag="HotKeyMuteMic"/>
+                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" LostFocus="HotkeyBox_LostFocus" Tag="HotKeyMuteMic"/>
                                     <Button Style="{StaticResource ClearBtn}" Content="✕" Margin="4,0,0,0"
                                             Click="ClearHotkey_Click" Tag="HotKeyMuteMic"/>
                                 </StackPanel>
@@ -372,7 +372,7 @@
                                 <TextBlock Text="Mute output" Style="{StaticResource RowLabel}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <TextBox x:Name="HotkeyOutputBox" Style="{StaticResource HotkeyBox}"
-                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" Tag="HotKeyMuteOutput"/>
+                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" LostFocus="HotkeyBox_LostFocus" Tag="HotKeyMuteOutput"/>
                                     <Button Style="{StaticResource ClearBtn}" Content="✕" Margin="4,0,0,0"
                                             Click="ClearHotkey_Click" Tag="HotKeyMuteOutput"/>
                                 </StackPanel>
@@ -382,7 +382,7 @@
                                 <TextBlock Text="Toggle overlay" Style="{StaticResource RowLabel}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <TextBox x:Name="HotkeyOverlayBox" Style="{StaticResource HotkeyBox}"
-                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" Tag="HotKeyToggleOverlay"/>
+                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" LostFocus="HotkeyBox_LostFocus" Tag="HotKeyToggleOverlay"/>
                                     <Button Style="{StaticResource ClearBtn}" Content="✕" Margin="4,0,0,0"
                                             Click="ClearHotkey_Click" Tag="HotKeyToggleOverlay"/>
                                 </StackPanel>
@@ -392,7 +392,7 @@
                                 <TextBlock Text="Push to talk" Style="{StaticResource RowLabel}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <TextBox x:Name="HotkeyPTTBox" Style="{StaticResource HotkeyBox}"
-                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" Tag="HotKeyPushToTalk"/>
+                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" LostFocus="HotkeyBox_LostFocus" Tag="HotKeyPushToTalk"/>
                                     <Button Style="{StaticResource ClearBtn}" Content="✕" Margin="4,0,0,0"
                                             Click="ClearHotkey_Click" Tag="HotKeyPushToTalk"/>
                                 </StackPanel>

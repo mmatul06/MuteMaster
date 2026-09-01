@@ -1,0 +1,359 @@
+using Hardcodet.Wpf.TaskbarNotification;
+using MuteMaster.Core;
+using MuteMaster.Views;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using Application = System.Windows.Application;
+using MessageBox = System.Windows.MessageBox;
+
+namespace MuteMaster
+{
+    public partial class App : Application
+    {
+        // Held for the process lifetime. As a local it was collectable, and a
+        // collected mutex releases the name — letting a second instance start.
+        private static Mutex? _singleInstanceMutex;
+        private static bool _ownsMutex;
+
+        private TaskbarIcon? _trayIcon;
+        private OverlayWindow? _overlay;
+        private SettingsWindow? _settingsWindow;
+
+        // Push to talk state, so a settings change does not re-arm (and
+        // re-mute) an already running push to talk hook.
+        private bool _pttRunning;
+        private string _pttHotkey = string.Empty;
+        private string _lastHotkeyWarning = string.Empty;
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+
+            _singleInstanceMutex = new Mutex(true, "MuteMaster_SingleInstance", out bool isNew);
+            _ownsMutex = isNew;
+            if (!isNew)
+            {
+                MessageBox.Show("MuteMaster is already running.", "MuteMaster",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
+
+            // The overlay is only ever hidden, never closed, but do not let
+            // window bookkeeping decide the process lifetime.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            SettingsManager.Load();
+
+            if (SettingsManager.Current.HighPriorityEnabled)
+            {
+                try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High; }
+                catch { }
+            }
+
+            // Endpoints may not be ready yet when we autostart with Windows;
+            // AudioManager recovers via device notifications rather than by
+            // blocking the UI thread on a fixed sleep.
+            AudioManager.Initialize(
+                SettingsManager.Current.InputDeviceId,
+                SettingsManager.Current.OutputDeviceId);
+
+            InitTrayIcon();
+
+            _overlay = new OverlayWindow();
+            _overlay.Show();
+
+            ReloadHotkeys();
+
+            // Keep the stored flag honest if the Run key was changed elsewhere.
+            bool startupEnabled = StartupManager.IsStartupEnabled();
+            if (SettingsManager.Current.AutostartEnabled != startupEnabled)
+            {
+                SettingsManager.Current.AutostartEnabled = startupEnabled;
+                SettingsManager.Save();
+            }
+        }
+
+        // -- Tray icon --------------------------------------------------
+
+        private void InitTrayIcon()
+        {
+            _trayIcon = new TaskbarIcon();
+            _trayIcon.ToolTipText = "MuteMaster";
+            _trayIcon.TrayMouseDoubleClick += (s, e) => OpenSettings();
+
+            UpdateTrayIcon(AudioManager.IsMicMuted());
+            RebuildTrayMenu();
+
+            AudioManager.MicMuteChanged    += OnMicMuteChanged;
+            AudioManager.OutputMuteChanged += OnOutputMuteChanged;
+            AudioManager.DevicesChanged    += OnDevicesChanged;
+
+            UpdateTrayTooltip();
+        }
+
+        private void OnMicMuteChanged(bool muted)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateTrayIcon(muted);
+                UpdateTrayTooltip();
+                RebuildTrayMenu();
+            }));
+        }
+
+        private void OnOutputMuteChanged(bool muted)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateTrayTooltip();
+                RebuildTrayMenu();
+            }));
+        }
+
+        private void OnDevicesChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateTrayTooltip();
+                RebuildTrayMenu();
+            }));
+        }
+
+        private void UpdateTrayIcon(bool muted)
+        {
+            try
+            {
+                string iconPath = muted
+                    ? "pack://application:,,,/Assets/tray_muted.ico"
+                    : "pack://application:,,,/Assets/tray_active.ico";
+
+                var stream = Application.GetResourceStream(new Uri(iconPath))?.Stream;
+                if (stream != null)
+                    _trayIcon!.Icon = new System.Drawing.Icon(stream);
+            }
+            catch { }
+        }
+
+        public void RebuildTrayMenu()
+        {
+            if (_trayIcon == null) return;
+
+            bool micMuted = AudioManager.IsMicMuted();
+            bool outMuted = AudioManager.IsOutputMuted();
+            bool overlayVisible = _overlay?.IsOverlayShown == true;
+
+            // Load styles from merged resource dictionary
+            var menuStyle = TryFindResource("TrayContextMenuStyle") as Style;
+            var itemStyle = TryFindResource("TrayMenuItemStyle") as Style;
+            var sepStyle  = TryFindResource("TraySeparatorStyle") as Style;
+
+            var menu = new ContextMenu();
+            if (menuStyle != null) menu.Style = menuStyle;
+
+            menu.Items.Add(MakeItem(
+                micMuted ? "✓  Mic muted" : "Mute microphone",
+                () => { AudioManager.ToggleMicMute(); RebuildTrayMenu(); },
+                itemStyle, isDanger: false));
+
+            menu.Items.Add(MakeItem(
+                outMuted ? "✓  Speakers muted" : "Mute speakers",
+                () => { AudioManager.ToggleOutputMute(); RebuildTrayMenu(); },
+                itemStyle, isDanger: false));
+
+            menu.Items.Add(MakeSep(sepStyle));
+
+            menu.Items.Add(MakeItem(
+                overlayVisible ? "Hide overlay" : "Show overlay",
+                () => { _overlay?.SetVisible(!overlayVisible); RebuildTrayMenu(); },
+                itemStyle));
+
+            menu.Items.Add(MakeSep(sepStyle));
+            menu.Items.Add(MakeItem("Open settings", OpenSettings, itemStyle));
+            menu.Items.Add(MakeItem("About MuteMaster", OpenAbout, itemStyle));
+            menu.Items.Add(MakeSep(sepStyle));
+            menu.Items.Add(MakeItem("Quit", () => Shutdown(), itemStyle, isDanger: true));
+
+            _trayIcon.ContextMenu = menu;
+        }
+
+        private MenuItem MakeItem(string header, Action action, Style? style,
+            bool isDanger = false)
+        {
+            var item = new MenuItem
+            {
+                Header = header,
+                Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(28, 28, 28)),
+                Foreground = new System.Windows.Media.SolidColorBrush(
+                    isDanger
+                        ? System.Windows.Media.Color.FromRgb(220, 80, 80)
+                        : System.Windows.Media.Color.FromRgb(240, 240, 240)),
+                FontSize = 13,
+                Padding = new Thickness(16, 8, 16, 8)
+            };
+            if (style != null) item.Style = style;
+            item.Click += (s, e) => action();
+            return item;
+        }
+
+        private Separator MakeSep(Style? style)
+        {
+            var sep = new Separator();
+            if (style != null) sep.Style = style;
+            return sep;
+        }
+
+        private void UpdateTrayTooltip()
+        {
+            bool micMuted = AudioManager.IsMicMuted();
+            bool outputMuted = AudioManager.IsOutputMuted();
+            if (_trayIcon != null)
+                _trayIcon.ToolTipText = $"MuteMaster  |  Mic: {(micMuted ? "Muted" : "Active")}  ·  Speakers: {(outputMuted ? "Muted" : "On")}";
+        }
+
+        // -- Hotkeys ----------------------------------------------------
+
+        public void ReloadHotkeys()
+        {
+            var s = SettingsManager.Current;
+            var problems = new List<string>();
+
+            void Track(string label, string combo, HotkeyResult result)
+            {
+                if (result == HotkeyResult.AlreadyInUse)
+                    problems.Add($"{label} ({combo}) is already in use by another application.");
+                else if (result == HotkeyResult.Invalid)
+                    problems.Add($"{label} ({combo}) is not a valid key combination.");
+            }
+
+            Track("Mute microphone", s.HotKeyMuteMic,
+                HotkeyManager.Register("MuteMic", s.HotKeyMuteMic, () => AudioManager.ToggleMicMute()));
+
+            Track("Mute speakers", s.HotKeyMuteOutput,
+                HotkeyManager.Register("MuteOutput", s.HotKeyMuteOutput, () => AudioManager.ToggleOutputMute()));
+
+            Track("Toggle overlay", s.HotKeyToggleOverlay,
+                HotkeyManager.Register("ToggleOverlay", s.HotKeyToggleOverlay, () =>
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        bool shown = _overlay?.IsOverlayShown == true;
+                        _overlay?.SetVisible(!shown);
+                        RebuildTrayMenu();
+                    }));
+                }));
+
+            ApplyPushToTalk(s.PushToTalkEnabled && !string.IsNullOrWhiteSpace(s.HotKeyPushToTalk),
+                            s.HotKeyPushToTalk, problems);
+
+            ReportHotkeyProblems(problems);
+        }
+
+        /// <summary>
+        /// Only (re)starts the hook when the push to talk configuration actually
+        /// changed. Re-arming it forces the mic muted, which used to happen on
+        /// every unrelated settings change.
+        /// </summary>
+        private void ApplyPushToTalk(bool wanted, string hotkey, List<string> problems)
+        {
+            if (!wanted)
+            {
+                if (_pttRunning)
+                {
+                    PushToTalkManager.Stop();
+                    _pttRunning = false;
+                    _pttHotkey = string.Empty;
+                }
+                return;
+            }
+
+            if (_pttRunning && _pttHotkey == hotkey) return;
+
+            PushToTalkManager.Stop();
+            bool started = PushToTalkManager.Start(hotkey);
+            _pttRunning = started;
+            _pttHotkey = started ? hotkey : string.Empty;
+
+            if (started)
+            {
+                // Push to talk starts from a muted mic by definition.
+                AudioManager.SetMicMuteNoSound(true);
+            }
+            else
+            {
+                problems.Add("Push to talk could not be registered");
+            }
+        }
+
+        private void ReportHotkeyProblems(List<string> problems)
+        {
+            string warning = problems.Count == 0 ? string.Empty : string.Join("\n", problems);
+
+            // Only notify when the situation changes, so adjusting an unrelated
+            // slider does not pop a balloon on every tick.
+            if (warning == _lastHotkeyWarning) return;
+            _lastHotkeyWarning = warning;
+
+            if (warning.Length == 0 || _trayIcon == null) return;
+
+            try { _trayIcon.ShowBalloonTip("MuteMaster — hotkey problem", warning, BalloonIcon.Warning); }
+            catch { }
+        }
+
+        // -- Settings & overlay -----------------------------------------
+
+        public void ApplyAudioDevices()
+        {
+            var s = SettingsManager.Current;
+            AudioManager.SetActiveDevices(s.InputDeviceId, s.OutputDeviceId);
+        }
+
+        public void ApplyOverlaySettings()
+        {
+            _overlay?.ApplySettings();
+        }
+
+        // -- Windows ----------------------------------------------------
+
+        public void OpenSettings()
+        {
+            if (_settingsWindow == null || !_settingsWindow.IsLoaded)
+                _settingsWindow = new SettingsWindow();
+            _settingsWindow.Show();
+            _settingsWindow.Activate();
+        }
+
+        private void OpenAbout()
+        {
+            new AboutWindow().Show();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            AudioManager.MicMuteChanged    -= OnMicMuteChanged;
+            AudioManager.OutputMuteChanged -= OnOutputMuteChanged;
+            AudioManager.DevicesChanged    -= OnDevicesChanged;
+
+            HotkeyManager.UnregisterAll();
+            PushToTalkManager.Stop();
+            AudioManager.Dispose();
+            _trayIcon?.Dispose();
+
+            SettingsManager.Flush();
+
+            if (_singleInstanceMutex != null)
+            {
+                try { if (_ownsMutex) _singleInstanceMutex.ReleaseMutex(); } catch { }
+                try { _singleInstanceMutex.Dispose(); } catch { }
+                _singleInstanceMutex = null;
+            }
+
+            base.OnExit(e);
+        }
+    }
+}

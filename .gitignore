@@ -9,7 +9,7 @@ out/
 *.suo
 *.userosscache
 *.sln.docstates
-Properties/PublishProfiles/
+**/Properties/PublishProfiles/
 
 # Publish output
 publish/

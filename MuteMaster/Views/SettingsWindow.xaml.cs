@@ -18,6 +18,8 @@ namespace MuteMaster.Views
 {
     public partial class SettingsWindow : Window
     {
+        private const string CapturePrompt = "Press a key…";
+
         private bool _loading = true;
         private TextBox? _activeHotkeyBox;
 
@@ -26,6 +28,7 @@ namespace MuteMaster.Views
             InitializeComponent();
             Loaded += OnLoaded;
             Closing += OnClosing;
+            Closed += OnClosedWindow;
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
@@ -34,10 +37,14 @@ namespace MuteMaster.Views
             LoadSettings();
             ApplyTheme();
             _loading = false;
+
+            AudioManager.DevicesChanged += OnDevicesChanged;
         }
 
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            SettingsManager.Flush();
+
             if (SettingsManager.Current.MinimizeToTray)
             {
                 e.Cancel = true;
@@ -45,7 +52,24 @@ namespace MuteMaster.Views
             }
         }
 
-        // ── Load devices into combos ──────────────────────────────────────
+        private void OnClosedWindow(object? sender, EventArgs e)
+        {
+            AudioManager.DevicesChanged -= OnDevicesChanged;
+        }
+
+        /// <summary>A device was plugged in, removed or made default.</summary>
+        private void OnDevicesChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                bool wasLoading = _loading;
+                _loading = true;
+                LoadDevices();
+                _loading = wasLoading;
+            }));
+        }
+
+        // -- Load devices into combos --------------------------------------
 
         private void LoadDevices()
         {
@@ -62,7 +86,7 @@ namespace MuteMaster.Views
                 ?? (outputs.Count > 0 ? outputs[0] : null);
         }
 
-        // ── Load all settings into controls ──────────────────────────────
+        // -- Load all settings into controls -------------------------------
 
         private void LoadSettings()
         {
@@ -105,7 +129,7 @@ namespace MuteMaster.Views
             ThemeDark.IsChecked = s.Theme == AppTheme.Dark;
         }
 
-        // ── Event handlers ────────────────────────────────────────────────
+        // -- Event handlers ------------------------------------------------
 
         private void InputDevice_Changed(object sender, SelectionChangedEventArgs e)
         {
@@ -113,7 +137,7 @@ namespace MuteMaster.Views
             if (InputDeviceCombo.SelectedItem is AudioDevice d)
             {
                 SettingsManager.Current.InputDeviceId = d.Id;
-                SaveAndApply();
+                SaveAndApply(devicesChanged: true);
             }
         }
 
@@ -123,7 +147,7 @@ namespace MuteMaster.Views
             if (OutputDeviceCombo.SelectedItem is AudioDevice d)
             {
                 SettingsManager.Current.OutputDeviceId = d.Id;
-                SaveAndApply();
+                SaveAndApply(devicesChanged: true);
             }
         }
 
@@ -131,7 +155,7 @@ namespace MuteMaster.Views
         {
             if (_loading) return;
             SettingsManager.Current.PushToTalkEnabled = PushToTalkToggle.IsChecked == true;
-            SaveAndApply();
+            SaveAndApply(hotkeysChanged: true);
         }
 
         private void ToggleSound_Changed(object sender, RoutedEventArgs e)
@@ -170,14 +194,36 @@ namespace MuteMaster.Views
             _loading = false;
         }
 
-        // ── Hotkey capture ────────────────────────────────────────────────
+        // -- Hotkey capture ------------------------------------------------
 
         private void HotkeyBox_GotFocus(object sender, RoutedEventArgs e)
         {
             _activeHotkeyBox = sender as TextBox;
             if (_activeHotkeyBox != null)
-                _activeHotkeyBox.Text = "Press a key…";
+                _activeHotkeyBox.Text = CapturePrompt;
         }
+
+        /// <summary>
+        /// Clicking away without pressing anything used to leave the prompt
+        /// text sitting in the box, hiding the hotkey that is actually bound.
+        /// </summary>
+        private void HotkeyBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (sender is not TextBox box) return;
+            if (box.Text == CapturePrompt)
+                box.Text = CurrentHotkeyFor(box);
+            if (ReferenceEquals(_activeHotkeyBox, box))
+                _activeHotkeyBox = null;
+        }
+
+        private static string CurrentHotkeyFor(TextBox box) => (box.Tag?.ToString() ?? "") switch
+        {
+            "HotKeyMuteMic"       => SettingsManager.Current.HotKeyMuteMic,
+            "HotKeyMuteOutput"    => SettingsManager.Current.HotKeyMuteOutput,
+            "HotKeyToggleOverlay" => SettingsManager.Current.HotKeyToggleOverlay,
+            "HotKeyPushToTalk"    => SettingsManager.Current.HotKeyPushToTalk,
+            _ => string.Empty
+        };
 
         private void HotkeyBox_KeyDown(object sender, KeyEventArgs e)
         {
@@ -221,26 +267,25 @@ namespace MuteMaster.Views
                 case "HotKeyPushToTalk":
                     SettingsManager.Current.HotKeyPushToTalk = value; break;
             }
-            SaveAndApply();
+            SaveAndApply(hotkeysChanged: true);
         }
 
-        // ── Overlay sliders ───────────────────────────────────────────────
+        // -- Overlay sliders -----------------------------------------------
 
         private void Size_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_loading) return;
             SettingsManager.Current.OverlaySize = SizeSlider.Value;
             SizeLabel.Text = ((int)SizeSlider.Value).ToString();
-            SaveAndApply();
+            SaveAndApply(debounceSave: true);
         }
 
         private void Transparency_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_loading) return;
-            double val = TransparencySlider.Value / 100.0;
-            SettingsManager.Current.OverlayTransparency = val;
+            SettingsManager.Current.OverlayTransparency = TransparencySlider.Value / 100.0;
             TransparencyLabel.Text = $"{(int)TransparencySlider.Value}%";
-            SaveAndApply();
+            SaveAndApply(debounceSave: true);
         }
 
         private void LevelBars_Changed(object sender, RoutedEventArgs e)
@@ -271,7 +316,7 @@ namespace MuteMaster.Views
             SaveAndApply();
         }
 
-        // ── Corner buttons ────────────────────────────────────────────────
+        // -- Corner buttons ------------------------------------------------
 
         private void Corner_Click(object sender, RoutedEventArgs e)
         {
@@ -299,7 +344,7 @@ namespace MuteMaster.Views
             if (_loading) return;
             SettingsManager.Current.OverlayOffsetX = OffsetXSlider.Value;
             OffsetXLabel.Text = $"{(int)OffsetXSlider.Value}px";
-            SaveAndApply();
+            SaveAndApply(debounceSave: true);
         }
 
         private void OffsetY_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -307,17 +352,28 @@ namespace MuteMaster.Views
             if (_loading) return;
             SettingsManager.Current.OverlayOffsetY = OffsetYSlider.Value;
             OffsetYLabel.Text = $"{(int)OffsetYSlider.Value}px";
-            SaveAndApply();
+            SaveAndApply(debounceSave: true);
         }
 
-        // ── System ────────────────────────────────────────────────────────
+        // -- System --------------------------------------------------------
 
         private void Autostart_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
             bool enabled = AutostartToggle.IsChecked == true;
-            SettingsManager.Current.AutostartEnabled = enabled;
             StartupManager.SetStartup(enabled);
+
+            // Reflect what the registry actually ended up holding.
+            bool actual = StartupManager.IsStartupEnabled();
+            SettingsManager.Current.AutostartEnabled = actual;
+            if (actual != enabled)
+            {
+                _loading = true;
+                AutostartToggle.IsChecked = actual;
+                _loading = false;
+                MessageBox.Show("Could not update the Windows startup entry.", "MuteMaster",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
             SettingsManager.Save();
         }
 
@@ -326,9 +382,13 @@ namespace MuteMaster.Views
             if (_loading) return;
             bool enabled = HighPriorityToggle.IsChecked == true;
             SettingsManager.Current.HighPriorityEnabled = enabled;
-            Process.GetCurrentProcess().PriorityClass = enabled
-                ? ProcessPriorityClass.High
-                : ProcessPriorityClass.Normal;
+            try
+            {
+                Process.GetCurrentProcess().PriorityClass = enabled
+                    ? ProcessPriorityClass.High
+                    : ProcessPriorityClass.Normal;
+            }
+            catch { }
             SettingsManager.Save();
         }
 
@@ -398,7 +458,7 @@ namespace MuteMaster.Views
                     LoadSettings();
                     LoadDevices();
                     _loading = false;
-                    SaveAndApply();
+                    SaveAndApply(hotkeysChanged: true, devicesChanged: true);
                     MessageBox.Show("Settings imported successfully.", "MuteMaster", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
@@ -432,38 +492,48 @@ namespace MuteMaster.Views
 
         private void ClearHotkey_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.Tag is string tag)
+            if (sender is not Button btn || btn.Tag is not string tag) return;
+
+            switch (tag)
             {
-                switch (tag)
-                {
-                    case "HotKeyMuteMic":
-                        SettingsManager.Current.HotKeyMuteMic = "";
-                        HotkeyMicBox.Text = "";
-                        break;
-                    case "HotKeyMuteOutput":
-                        SettingsManager.Current.HotKeyMuteOutput = "";
-                        HotkeyOutputBox.Text = "";
-                        break;
-                    case "HotKeyToggleOverlay":
-                        SettingsManager.Current.HotKeyToggleOverlay = "";
-                        HotkeyOverlayBox.Text = "";
-                        break;
-                    case "HotKeyPushToTalk":
-                        SettingsManager.Current.HotKeyPushToTalk = "";
-                        HotkeyPTTBox.Text = "";
-                        break;
-                }
-                SaveAndApply();
+                case "HotKeyMuteMic":
+                    SettingsManager.Current.HotKeyMuteMic = "";
+                    HotkeyMicBox.Text = "";
+                    break;
+                case "HotKeyMuteOutput":
+                    SettingsManager.Current.HotKeyMuteOutput = "";
+                    HotkeyOutputBox.Text = "";
+                    break;
+                case "HotKeyToggleOverlay":
+                    SettingsManager.Current.HotKeyToggleOverlay = "";
+                    HotkeyOverlayBox.Text = "";
+                    break;
+                case "HotKeyPushToTalk":
+                    SettingsManager.Current.HotKeyPushToTalk = "";
+                    HotkeyPTTBox.Text = "";
+                    break;
             }
+
+            _activeHotkeyBox = null;
+            SaveAndApply(hotkeysChanged: true);
         }
 
-        // ── Save and notify overlay ───────────────────────────────────────
+        // -- Save and notify the rest of the app ---------------------------
 
-        private void SaveAndApply()
+        /// <summary>
+        /// Only does the expensive work that the change actually needs.
+        /// Re-registering hotkeys on every slider tick used to tear down the
+        /// push to talk hook (and re-mute the mic) dozens of times per drag.
+        /// </summary>
+        private void SaveAndApply(bool hotkeysChanged = false, bool devicesChanged = false, bool debounceSave = false)
         {
-            SettingsManager.Save();
-            (Application.Current as App)?.ApplyOverlaySettings();
-            (Application.Current as App)?.ReloadHotkeys();
+            if (debounceSave) SettingsManager.SaveDebounced();
+            else SettingsManager.Save();
+
+            var app = Application.Current as App;
+            if (devicesChanged) app?.ApplyAudioDevices();
+            app?.ApplyOverlaySettings();
+            if (hotkeysChanged) app?.ReloadHotkeys();
         }
     }
 }

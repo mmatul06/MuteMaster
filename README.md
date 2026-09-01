@@ -22,7 +22,7 @@
 
 ## Overview
 
-MuteMaster gives you instant, OS-level control over your microphone and speakers from anywhere on your system — no matter which app is in focus. A minimal always-on-top overlay shows your current mute status at a glance, with real-time mic level bars and fully customizable hotkeys including support for single keys, combos, and mouse side buttons.
+MuteMaster gives you instant, OS-level control over your microphone and speakers from anywhere on your system — no matter which app is in focus. A minimal always-on-top overlay shows your current mute status at a glance, with real-time mic level bars and fully customizable hotkeys supporting single keys and modifier combos.
 
 Built with .NET 9 and WPF for native Windows performance, MuteMaster runs quietly in your system tray and uses minimal CPU and memory at idle.
 
@@ -41,6 +41,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 ### Audio Control
 - Global microphone mute/unmute — affects all apps system-wide via Windows Core Audio (WASAPI)
 - Global speaker/output device mute/unmute
+- Mute state stays in sync when the mic is muted from Windows or another app
 - Choose specific input and output devices independently, or use Windows Default
 - Push to talk mode — hold a key to unmute, release to remute
 - Separate custom sounds for mute and unmute, with built-in default beep
@@ -57,7 +58,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 
 ### Hotkeys
 - Fully customizable hotkeys for mic mute, speaker mute, overlay toggle, and push to talk
-- Supports single keys (e.g. `F8`), combos (e.g. `Ctrl+Shift+M`), and mouse side buttons
+- Supports single keys (e.g. `F8`) and modifier combos (e.g. `Ctrl+Shift+M`) — including for push to talk
 - Clear button to remove any hotkey instantly
 - All hotkeys work globally regardless of which application is in focus
 

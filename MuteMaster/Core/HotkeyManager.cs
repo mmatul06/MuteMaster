@@ -1,4 +1,4 @@
-﻿using NHotkey;
+using NHotkey;
 using NHotkey.Wpf;
 using System;
 using System.Collections.Generic;
@@ -6,32 +6,48 @@ using System.Windows.Input;
 
 namespace MuteMaster.Core
 {
+    public enum HotkeyResult
+    {
+        /// <summary>No hotkey is configured for this action.</summary>
+        NotSet,
+        Registered,
+        /// <summary>The stored string could not be parsed into a key combination.</summary>
+        Invalid,
+        /// <summary>Another application already owns this combination.</summary>
+        AlreadyInUse
+    }
+
     public static class HotkeyManager
     {
         private static readonly Dictionary<string, EventHandler<HotkeyEventArgs>> _handlers = new();
 
-        public static bool Register(string name, string hotkeyString, Action onTriggered)
+        public static HotkeyResult Register(string name, string hotkeyString, Action onTriggered)
         {
-            if (string.IsNullOrEmpty(hotkeyString)) return false;
+            Unregister(name);
+
+            if (string.IsNullOrWhiteSpace(hotkeyString)) return HotkeyResult.NotSet;
+            if (!TryParse(hotkeyString, out Key key, out ModifierKeys modifiers)) return HotkeyResult.Invalid;
+
+            EventHandler<HotkeyEventArgs> handler = (s, e) =>
+            {
+                onTriggered();
+                e.Handled = true;
+            };
 
             try
             {
-                Unregister(name);
-
-                if (!TryParse(hotkeyString, out Key key, out ModifierKeys modifiers))
-                    return false;
-
-                EventHandler<HotkeyEventArgs> handler = (s, e) =>
-                {
-                    onTriggered();
-                    e.Handled = true;
-                };
-
-                _handlers[name] = handler;
                 NHotkey.Wpf.HotkeyManager.Current.AddOrReplace(name, key, modifiers, handler);
-                return true;
+                _handlers[name] = handler;
+                return HotkeyResult.Registered;
             }
-            catch { return false; }
+            catch (HotkeyAlreadyRegisteredException)
+            {
+                return HotkeyResult.AlreadyInUse;
+            }
+            catch
+            {
+                return HotkeyResult.Invalid;
+            }
         }
 
         public static void Unregister(string name)
@@ -39,9 +55,9 @@ namespace MuteMaster.Core
             try
             {
                 NHotkey.Wpf.HotkeyManager.Current.Remove(name);
-                _handlers.Remove(name);
             }
             catch { }
+            _handlers.Remove(name);
         }
 
         public static void UnregisterAll()
@@ -50,7 +66,7 @@ namespace MuteMaster.Core
                 Unregister(name);
         }
 
-        // ── Hotkey string parsing ─────────────────────────────────────────
+        // -- Hotkey string parsing -----------------------------------------
         // Format: "Ctrl+Shift+M" or "F8" or "Alt+F4"
 
         public static bool TryParse(string hotkeyString, out Key key, out ModifierKeys modifiers)
@@ -65,7 +81,7 @@ namespace MuteMaster.Core
 
             foreach (var part in parts[..^1])
             {
-                switch (part.Trim().ToLower())
+                switch (part.Trim().ToLowerInvariant())
                 {
                     case "ctrl":
                     case "control":

@@ -1,7 +1,8 @@
-﻿using MuteMaster.Models;
+using MuteMaster.Models;
 using System;
 using System.IO;
 using System.Text.Json;
+using Timer = System.Timers.Timer;
 
 namespace MuteMaster.Core
 {
@@ -19,7 +20,17 @@ namespace MuteMaster.Core
             Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
         };
 
+        private static readonly object _ioLock = new();
+
+        // Sliders raise a change per pixel of travel; coalesce those into one write.
+        private static readonly Timer _saveDebounce = new(400) { AutoReset = false };
+
         public static AppSettings Current { get; private set; } = new AppSettings();
+
+        static SettingsManager()
+        {
+            _saveDebounce.Elapsed += (s, e) => Save();
+        }
 
         public static void Load()
         {
@@ -45,19 +56,39 @@ namespace MuteMaster.Core
         {
             try
             {
-                Directory.CreateDirectory(SettingsDir);
-                string json = JsonSerializer.Serialize(Current, JsonOptions);
-                File.WriteAllText(SettingsPath, json);
+                lock (_ioLock)
+                {
+                    Directory.CreateDirectory(SettingsDir);
+                    string json = JsonSerializer.Serialize(Current, JsonOptions);
+                    File.WriteAllText(SettingsPath, json);
+                }
             }
             catch { }
+        }
+
+        /// <summary>Coalesced save, for controls that fire continuously.</summary>
+        public static void SaveDebounced()
+        {
+            try { _saveDebounce.Stop(); _saveDebounce.Start(); }
+            catch { Save(); }
+        }
+
+        /// <summary>Write any pending debounced save immediately.</summary>
+        public static void Flush()
+        {
+            try { _saveDebounce.Stop(); } catch { }
+            Save();
         }
 
         public static bool ExportTo(string filePath)
         {
             try
             {
-                string json = JsonSerializer.Serialize(Current, JsonOptions);
-                File.WriteAllText(filePath, json);
+                lock (_ioLock)
+                {
+                    string json = JsonSerializer.Serialize(Current, JsonOptions);
+                    File.WriteAllText(filePath, json);
+                }
                 return true;
             }
             catch { return false; }
