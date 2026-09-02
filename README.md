@@ -43,6 +43,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - Global speaker/output device mute/unmute
 - Mute state stays in sync when the mic is muted from Windows or another app
 - Choose specific input and output devices independently, or use Windows Default
+- Switch the Windows default microphone or speakers straight from the tray menu
 - Push to talk mode — hold a key to unmute, release to remute
 - Push to mute (cough button) — hold a key to mute, release to restore
 - Separate custom sounds for mute and unmute, with built-in default beep

@@ -158,6 +158,7 @@ namespace MuteMaster
             var menuStyle = TryFindResource("TrayContextMenuStyle") as Style;
             var itemStyle = TryFindResource("TrayMenuItemStyle") as Style;
             var sepStyle  = TryFindResource("TraySeparatorStyle") as Style;
+            var subStyle  = TryFindResource("TraySubmenuItemStyle") as Style;
 
             var menu = new ContextMenu();
             if (menuStyle != null) menu.Style = menuStyle;
@@ -174,6 +175,11 @@ namespace MuteMaster
 
             menu.Items.Add(MakeSep(sepStyle));
 
+            menu.Items.Add(MakeDeviceSubmenu("Microphone", input: true, itemStyle, subStyle));
+            menu.Items.Add(MakeDeviceSubmenu("Speakers", input: false, itemStyle, subStyle));
+
+            menu.Items.Add(MakeSep(sepStyle));
+
             menu.Items.Add(MakeItem(
                 overlayVisible ? "Hide overlay" : "Show overlay",
                 () => { _overlay?.SetVisible(!overlayVisible); RebuildTrayMenu(); },
@@ -186,6 +192,75 @@ namespace MuteMaster
             menu.Items.Add(MakeItem("Quit", () => Shutdown(), itemStyle, isDanger: true));
 
             _trayIcon.ContextMenu = menu;
+        }
+
+        /// <summary>
+        /// Device lists are filled in when the submenu opens, not on every tray
+        /// rebuild — enumerating endpoints on each mute toggle would be wasteful.
+        /// </summary>
+        private MenuItem MakeDeviceSubmenu(string header, bool input, Style? itemStyle, Style? subStyle)
+        {
+            var parent = new MenuItem
+            {
+                Header = header,
+                Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(28, 28, 28)),
+                Foreground = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(240, 240, 240)),
+                FontSize = 13,
+                Padding = new Thickness(16, 8, 16, 8)
+            };
+            if (subStyle != null) parent.Style = subStyle;
+
+            // A submenu with no children never opens, so seed a placeholder.
+            parent.Items.Add(MakeItem("Loading…", () => { }, itemStyle));
+            parent.SubmenuOpened += (s, e) => PopulateDeviceSubmenu(parent, input, itemStyle);
+            return parent;
+        }
+
+        private void PopulateDeviceSubmenu(MenuItem parent, bool input, Style? itemStyle)
+        {
+            parent.Items.Clear();
+
+            var devices = input ? AudioManager.GetInputDevices() : AudioManager.GetOutputDevices();
+            string defaultId = AudioManager.GetDefaultDeviceId(input);
+            bool any = false;
+
+            foreach (var device in devices)
+            {
+                // Skip the synthetic "Windows Default" row; it is a selection
+                // for MuteMaster, not a real endpoint to switch to.
+                if (string.IsNullOrEmpty(device.Id)) continue;
+
+                any = true;
+                bool isDefault = string.Equals(device.Id, defaultId, StringComparison.OrdinalIgnoreCase);
+                var target = device;
+
+                parent.Items.Add(MakeItem(
+                    (isDefault ? "●  " : "     ") + target.Name,
+                    () => SwitchDefaultDevice(target, input),
+                    itemStyle));
+            }
+
+            if (!any) parent.Items.Add(MakeItem("No devices found", () => { }, itemStyle));
+        }
+
+        private void SwitchDefaultDevice(AudioDevice device, bool input)
+        {
+            if (DefaultDeviceSwitcher.TrySetDefault(device.Id, input))
+            {
+                // AudioManager picks the change up through its endpoint
+                // notifications and refreshes the tray from DevicesChanged.
+                return;
+            }
+
+            try
+            {
+                _trayIcon?.ShowBalloonTip("MuteMaster",
+                    $"Windows would not make \"{device.Name}\" the default device.",
+                    BalloonIcon.Warning);
+            }
+            catch { }
         }
 
         private MenuItem MakeItem(string header, Action action, Style? style,

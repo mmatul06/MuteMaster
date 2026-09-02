@@ -131,6 +131,22 @@ namespace MuteMaster.Core
         public static List<AudioDevice> GetOutputDevices()
             => GetDevices(DataFlow.Render, Role.Multimedia);
 
+        /// <summary>
+        /// Id of the endpoint Windows currently treats as default, matching the
+        /// role this app resolves each direction with.
+        /// </summary>
+        public static string GetDefaultDeviceId(bool input)
+        {
+            try
+            {
+                using var device = _enumerator.GetDefaultAudioEndpoint(
+                    input ? DataFlow.Capture : DataFlow.Render,
+                    input ? Role.Communications : Role.Multimedia);
+                return device?.ID ?? string.Empty;
+            }
+            catch { return string.Empty; }
+        }
+
         private static List<AudioDevice> GetDevices(DataFlow flow, Role role)
         {
             var list = new List<AudioDevice>();
