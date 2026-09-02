@@ -5,6 +5,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -33,6 +34,10 @@ namespace MuteMaster.Views
         [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr h, int i, int v);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(
             IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
 
         private bool _isMuted;
         private bool _initialised;
@@ -45,6 +50,11 @@ namespace MuteMaster.Views
 
         private float _pendingLevel;
         private int _levelQueued;
+
+        private bool _positioning;
+        private bool _dragging;
+        private int _dragCursorX, _dragCursorY;
+        private int _dragWindowX, _dragWindowY;
 
         private static readonly Random _rng = new();
 
@@ -304,6 +314,9 @@ namespace MuteMaster.Views
         /// </summary>
         public void UpdatePosition()
         {
+            // While the user is dragging, they decide where it goes.
+            if (_positioning) return;
+
             var hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd == IntPtr.Zero) return;
 
@@ -379,7 +392,8 @@ namespace MuteMaster.Views
         /// </summary>
         private void SyncFollowCursorTimer()
         {
-            bool wanted = SettingsManager.Current.OverlayFollowCursorMonitor && IsOverlayShown;
+            bool wanted = SettingsManager.Current.OverlayFollowCursorMonitor
+                          && IsOverlayShown && !_positioning;
 
             if (!wanted)
             {
@@ -409,6 +423,120 @@ namespace MuteMaster.Views
             UpdatePosition();
         }
 
+        // -- Drag to position -------------------------------------------
+
+        /// <summary>Raised after a drag settles on a new corner and offset.</summary>
+        public event Action? PositionCommitted;
+
+        public bool IsPositioning => _positioning;
+
+        /// <summary>
+        /// Makes the overlay draggable: click-through comes off so it can be
+        /// grabbed, and automatic repositioning stands down so it does not
+        /// fight the drag.
+        /// </summary>
+        public void BeginPositioning()
+        {
+            if (_positioning) return;
+            _positioning = true;
+
+            Visibility = Visibility.Visible;
+            Opacity = 1.0;
+            RootBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
+            RootBorder.BorderThickness = new Thickness(1.5);
+            Cursor = Cursors.SizeAll;
+
+            ApplyClickThrough();
+            SyncFollowCursorTimer();
+        }
+
+        public void EndPositioning()
+        {
+            if (!_positioning) return;
+            _positioning = false;
+            _dragging = false;
+            ReleaseMouseCapture();
+
+            RootBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+            RootBorder.BorderThickness = new Thickness(0.5);
+            Cursor = Cursors.Arrow;
+
+            ApplySettings();
+        }
+
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonDown(e);
+            if (!_positioning) return;
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            if (!WpfScreen.TryGetCursorPos(out int cx, out int cy)) return;
+            if (!GetWindowRect(hwnd, out RECT r)) return;
+
+            _dragCursorX = cx; _dragCursorY = cy;
+            _dragWindowX = r.Left; _dragWindowY = r.Top;
+            _dragging = true;
+            CaptureMouse();
+            e.Handled = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!_dragging) return;
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            if (!WpfScreen.TryGetCursorPos(out int cx, out int cy)) return;
+
+            // Cursor and window rect are both raw device pixels, so the drag
+            // stays correct across monitors with different scaling.
+            int x = _dragWindowX + (cx - _dragCursorX);
+            int y = _dragWindowY + (cy - _dragCursorY);
+            try { SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE); }
+            catch { }
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonUp(e);
+            if (!_dragging) return;
+
+            _dragging = false;
+            ReleaseMouseCapture();
+            CommitDraggedPosition();
+            e.Handled = true;
+        }
+
+        /// <summary>
+        /// Converts the dropped position back into a corner plus offset, so the
+        /// stored settings stay the single source of truth and the overlay keeps
+        /// behaving sensibly when the work area or monitor changes.
+        /// </summary>
+        private void CommitDraggedPosition()
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            if (!GetWindowRect(hwnd, out RECT r)) return;
+
+            var screen = WpfScreen.GetScreenFromWindow(hwnd);
+            if (screen == null) return;
+
+            var placement = OverlayPlacer.SnapToNearestCorner(
+                r.Left, r.Top, r.Right, r.Bottom,
+                screen.WorkLeft, screen.WorkTop, screen.WorkRight, screen.WorkBottom,
+                screen.DpiScale);
+
+            var s = SettingsManager.Current;
+            s.OverlayCorner  = placement.Corner;
+            s.OverlayOffsetX = placement.OffsetX;
+            s.OverlayOffsetY = placement.OffsetY;
+
+            SettingsManager.Save();
+            PositionCommitted?.Invoke();
+        }
+
         // -- Click-through ----------------------------------------------
 
         private void ApplyClickThrough()
@@ -417,7 +545,9 @@ namespace MuteMaster.Views
             if (hwnd == IntPtr.Zero) return;
 
             int style = GetWindowLong(hwnd, GWL_EXSTYLE);
-            if (SettingsManager.Current.OverlayClickThrough)
+
+            // Positioning mode must be grabbable regardless of the setting.
+            if (SettingsManager.Current.OverlayClickThrough && !_positioning)
                 style |= WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE;
             else
                 style &= ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);

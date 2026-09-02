@@ -52,7 +52,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - Real-time microphone level bars with live pulsing visualization (toggleable)
 - Push to talk indicator badge on overlay
 - Fully adjustable size and transparency
-- Snap to any screen corner (TL, TR, BL, BR) with X/Y offset fine-tuning
+- Drag the overlay anywhere on screen, or snap to a corner (TL, TR, BL, BR) with X/Y offset fine-tuning
 - Click-through mode — overlay never intercepts mouse clicks
 - Auto-hide mode — fades when mic is active, briefly appears on toggle
 - Multi-monitor support — overlay follows cursor to active monitor

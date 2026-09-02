@@ -46,6 +46,8 @@ namespace MuteMaster.Views
             _loading = false;
 
             AudioManager.DevicesChanged += OnDevicesChanged;
+            if (Application.Current is App app)
+                app.OverlayPositionChanged += OnOverlayPositionChanged;
         }
 
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -53,6 +55,7 @@ namespace MuteMaster.Views
             SettingsManager.Flush();
             InputHotkeyEngine.CancelCapture();
             InputHotkeyEngine.SuspendSwallow = false;
+            StopPositioning();
 
             if (SettingsManager.Current.MinimizeToTray)
             {
@@ -65,6 +68,11 @@ namespace MuteMaster.Views
         {
             InputHotkeyEngine.SuspendSwallow = false;
             AudioManager.DevicesChanged -= OnDevicesChanged;
+            if (Application.Current is App app)
+            {
+                app.OverlayPositionChanged -= OnOverlayPositionChanged;
+                app.EndOverlayPositioning();
+            }
         }
 
         /// <summary>A device was plugged in, removed or made default.</summary>
@@ -126,10 +134,7 @@ namespace MuteMaster.Views
             ClickThroughToggle.IsChecked = s.OverlayClickThrough;
             FollowMonitorToggle.IsChecked = s.OverlayFollowCursorMonitor;
 
-            OffsetXSlider.Value = s.OverlayOffsetX;
-            OffsetXLabel.Text = $"{(int)s.OverlayOffsetX}px";
-            OffsetYSlider.Value = s.OverlayOffsetY;
-            OffsetYLabel.Text = $"{(int)s.OverlayOffsetY}px";
+            LoadOffsets(s.OverlayOffsetX, s.OverlayOffsetY);
 
             UpdateCornerButtons(s.OverlayCorner);
 
@@ -141,6 +146,54 @@ namespace MuteMaster.Views
             ThemeDark.IsChecked = s.Theme == AppTheme.Dark;
 
             SyncPassThroughChecks();
+        }
+
+        /// <summary>
+        /// Dragging can place the overlay further from a corner than the slider
+        /// range allows, so widen it rather than clamp — otherwise touching a
+        /// slider afterwards would jump the overlay somewhere else.
+        /// </summary>
+        private void LoadOffsets(double x, double y)
+        {
+            OffsetXSlider.Maximum = Math.Max(200, x);
+            OffsetXSlider.Value = x;
+            OffsetXLabel.Text = $"{(int)x}px";
+
+            OffsetYSlider.Maximum = Math.Max(200, y);
+            OffsetYSlider.Value = y;
+            OffsetYLabel.Text = $"{(int)y}px";
+        }
+
+        private void PositionOverlay_Click(object sender, RoutedEventArgs e)
+        {
+            if (Application.Current is not App app) return;
+
+            if (app.IsOverlayPositioning) StopPositioning();
+            else
+            {
+                app.BeginOverlayPositioning();
+                PositionOverlayBtn.Content = "Done";
+            }
+        }
+
+        private void StopPositioning()
+        {
+            if (Application.Current is App app) app.EndOverlayPositioning();
+            PositionOverlayBtn.Content = "Drag to position";
+        }
+
+        /// <summary>The overlay was dropped somewhere; mirror it in the controls.</summary>
+        private void OnOverlayPositionChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                bool wasLoading = _loading;
+                _loading = true;
+                var s = SettingsManager.Current;
+                UpdateCornerButtons(s.OverlayCorner);
+                LoadOffsets(s.OverlayOffsetX, s.OverlayOffsetY);
+                _loading = wasLoading;
+            }));
         }
 
         // -- Event handlers ------------------------------------------------

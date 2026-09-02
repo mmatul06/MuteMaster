@@ -516,6 +516,10 @@
 
                             <!-- Corner grid -->
                             <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <Button x:Name="PositionOverlayBtn" Content="Drag to position"
+                                        Style="{StaticResource ActionBtn}"
+                                        HorizontalAlignment="Stretch" Margin="0,0,0,10"
+                                        Click="PositionOverlay_Click"/>
                                 <TextBlock Text="Snap to corner" Style="{StaticResource RowLabel}" Margin="0,0,0,8"/>
                                 <Grid Width="96" Height="80">
                                     <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>

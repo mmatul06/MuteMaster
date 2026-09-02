@@ -71,6 +71,7 @@ namespace MuteMaster
             InitTrayIcon();
 
             _overlay = new OverlayWindow();
+            _overlay.PositionCommitted += () => OverlayPositionChanged?.Invoke();
             _overlay.Show();
 
             ReloadHotkeys();
@@ -354,6 +355,17 @@ namespace MuteMaster
         {
             _overlay?.ApplySettings();
         }
+
+        // -- Drag to position -------------------------------------------
+
+        /// <summary>Raised when a drag settles the overlay on a new corner.</summary>
+        public event Action? OverlayPositionChanged;
+
+        public bool IsOverlayPositioning => _overlay?.IsPositioning == true;
+
+        public void BeginOverlayPositioning() => _overlay?.BeginPositioning();
+
+        public void EndOverlayPositioning() => _overlay?.EndPositioning();
 
         // -- Windows ----------------------------------------------------
 
