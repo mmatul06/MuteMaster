@@ -1,4 +1,4 @@
-﻿# MuteMaster
+# MuteMaster
 
 > A lightweight Windows utility for instant, system-wide microphone and speaker mute control — with a customizable overlay, real-time mic level visualization, and fully configurable hotkeys.
 
@@ -56,6 +56,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - Drag the overlay anywhere on screen, or snap to a corner (TL, TR, BL, BR) with X/Y offset fine-tuning
 - Click-through mode — overlay never intercepts mouse clicks
 - Auto-hide mode — fades when mic is active, briefly appears on toggle
+- Optional red screen border while muted, on every monitor — hidden from screen shares and recordings
 - Multi-monitor support — overlay follows cursor to active monitor
 
 ### Hotkeys

@@ -91,6 +91,21 @@ namespace MuteMaster.Models
         [JsonPropertyName("overlayVisible")]
         public bool OverlayVisible { get; set; } = true;
 
+        // Screen-edge frame shown while muted. Opt-in: it is deliberately
+        // intrusive, so it should never appear without being asked for.
+        [JsonPropertyName("muteBorderEnabled")]
+        public bool MuteBorderEnabled { get; set; } = false;
+
+        [JsonPropertyName("muteBorderThickness")]
+        public int MuteBorderThickness { get; set; } = 4;
+
+        [JsonPropertyName("muteBorderColor")]
+        public string MuteBorderColor { get; set; } = "#E24B4A";
+
+        /// <summary>Keep the frame out of screen shares and recordings.</summary>
+        [JsonPropertyName("muteBorderHideFromCapture")]
+        public bool MuteBorderHideFromCapture { get; set; } = true;
+
         // Overlay position
         [JsonPropertyName("overlayCorner")]
         public OverlayCorner OverlayCorner { get; set; } = OverlayCorner.TopLeft;

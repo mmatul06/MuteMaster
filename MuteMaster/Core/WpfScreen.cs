@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace MuteMaster.Core
@@ -16,8 +17,18 @@ namespace MuteMaster.Core
         public int WorkRight { get; init; }
         public int WorkBottom { get; init; }
 
+        // Full monitor rectangle, taskbar included — what a screen-edge border
+        // needs to frame, as opposed to the work area a window is placed in.
+        public int MonitorLeft { get; init; }
+        public int MonitorTop { get; init; }
+        public int MonitorRight { get; init; }
+        public int MonitorBottom { get; init; }
+
         /// <summary>Monitor scale factor, e.g. 1.5 for 150%.</summary>
         public double DpiScale { get; init; } = 1.0;
+
+        public int MonitorWidth  => MonitorRight - MonitorLeft;
+        public int MonitorHeight => MonitorBottom - MonitorTop;
     }
 
     public static class WpfScreen
@@ -30,6 +41,11 @@ namespace MuteMaster.Core
 
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromRect(ref RECT lprc, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
+
+        private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdc, ref RECT rect, IntPtr data);
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
@@ -87,6 +103,29 @@ namespace MuteMaster.Core
             catch { return true; }
         }
 
+        /// <summary>Every attached monitor, for chrome that spans the desktop.</summary>
+        public static List<ScreenInfo> GetAllScreens()
+        {
+            var found = new List<ScreenInfo>();
+            try
+            {
+                EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr hdc, ref RECT r, IntPtr d) =>
+                {
+                    var info = BuildScreenInfo(hMonitor);
+                    if (info != null) found.Add(info);
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch { }
+
+            if (found.Count == 0)
+            {
+                var primary = GetPrimaryScreen();
+                if (primary != null) found.Add(primary);
+            }
+            return found;
+        }
+
         /// <summary>Monitor under the mouse cursor, or null if it cannot be read.</summary>
         public static ScreenInfo? GetScreenFromCursor()
         {
@@ -125,12 +164,16 @@ namespace MuteMaster.Core
 
             return new ScreenInfo
             {
-                Handle     = hMonitor,
-                WorkLeft   = mi.rcWork.Left,
-                WorkTop    = mi.rcWork.Top,
-                WorkRight  = mi.rcWork.Right,
-                WorkBottom = mi.rcWork.Bottom,
-                DpiScale   = scale
+                Handle        = hMonitor,
+                WorkLeft      = mi.rcWork.Left,
+                WorkTop       = mi.rcWork.Top,
+                WorkRight     = mi.rcWork.Right,
+                WorkBottom    = mi.rcWork.Bottom,
+                MonitorLeft   = mi.rcMonitor.Left,
+                MonitorTop    = mi.rcMonitor.Top,
+                MonitorRight  = mi.rcMonitor.Right,
+                MonitorBottom = mi.rcMonitor.Bottom,
+                DpiScale      = scale
             };
         }
     }

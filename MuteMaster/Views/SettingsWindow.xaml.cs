@@ -129,6 +129,10 @@ namespace MuteMaster.Views
             TransparencySlider.Value = s.OverlayTransparency * 100;
             TransparencyLabel.Text = $"{(int)(s.OverlayTransparency * 100)}%";
 
+            MuteBorderToggle.IsChecked = s.MuteBorderEnabled;
+            BorderThicknessSlider.Value = s.MuteBorderThickness;
+            BorderThicknessLabel.Text = $"{s.MuteBorderThickness}px";
+
             LevelBarsToggle.IsChecked = s.OverlayLevelBarsEnabled;
             AutoHideToggle.IsChecked = s.OverlayAutoHide;
             ClickThroughToggle.IsChecked = s.OverlayClickThrough;
@@ -495,6 +499,21 @@ namespace MuteMaster.Views
             if (_loading) return;
             SettingsManager.Current.OverlayTransparency = TransparencySlider.Value / 100.0;
             TransparencyLabel.Text = $"{(int)TransparencySlider.Value}%";
+            SaveAndApply(debounceSave: true);
+        }
+
+        private void MuteBorder_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            SettingsManager.Current.MuteBorderEnabled = MuteBorderToggle.IsChecked == true;
+            SaveAndApply();
+        }
+
+        private void BorderThickness_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_loading) return;
+            SettingsManager.Current.MuteBorderThickness = (int)BorderThicknessSlider.Value;
+            BorderThicknessLabel.Text = $"{(int)BorderThicknessSlider.Value}px";
             SaveAndApply(debounceSave: true);
         }
 

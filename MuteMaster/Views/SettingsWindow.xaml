@@ -476,6 +476,24 @@
                             </Grid>
                             <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
                             <!-- Level bars -->
+                            <Grid Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Red border when muted" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock Text="Frames every screen while the mic is off" Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <ToggleButton x:Name="MuteBorderToggle" Style="{StaticResource ToggleBtn}"
+                                              HorizontalAlignment="Right" Checked="MuteBorder_Changed" Unchecked="MuteBorder_Changed"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="Border thickness" Style="{StaticResource RowLabel}"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Slider x:Name="BorderThicknessSlider" Width="100" Minimum="1" Maximum="20" TickFrequency="1"
+                                            IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="BorderThickness_Changed"/>
+                                    <TextBlock x:Name="BorderThicknessLabel" FontSize="12" Foreground="{DynamicResource TextSecondary}"
+                                               Width="42" TextAlignment="Right" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                            <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,6">
                                 <TextBlock Text="Level bars" Style="{StaticResource RowLabel}"/>
                                 <ToggleButton x:Name="LevelBarsToggle" Style="{StaticResource ToggleBtn}"

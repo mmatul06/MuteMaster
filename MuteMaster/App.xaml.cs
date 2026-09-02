@@ -22,6 +22,7 @@ namespace MuteMaster
 
         private TaskbarIcon? _trayIcon;
         private OverlayWindow? _overlay;
+        private MuteBorderManager? _muteBorder;
         private SettingsWindow? _settingsWindow;
 
         // Push to talk state, so a settings change does not re-arm (and
@@ -74,6 +75,9 @@ namespace MuteMaster
             _overlay.PositionCommitted += () => OverlayPositionChanged?.Invoke();
             _overlay.Show();
 
+            _muteBorder = new MuteBorderManager();
+            _muteBorder.SetMuted(AudioManager.IsMicMuted());
+
             ReloadHotkeys();
 
             // Keep the stored flag honest if the Run key was changed elsewhere.
@@ -110,6 +114,7 @@ namespace MuteMaster
                 UpdateTrayIcon(muted);
                 UpdateTrayTooltip();
                 RebuildTrayMenu();
+                _muteBorder?.SetMuted(muted);
             }));
         }
 
@@ -429,6 +434,7 @@ namespace MuteMaster
         public void ApplyOverlaySettings()
         {
             _overlay?.ApplySettings();
+            _muteBorder?.ApplySettings();
         }
 
         // -- Drag to position -------------------------------------------
@@ -462,6 +468,9 @@ namespace MuteMaster
             AudioManager.MicMuteChanged    -= OnMicMuteChanged;
             AudioManager.OutputMuteChanged -= OnOutputMuteChanged;
             AudioManager.DevicesChanged    -= OnDevicesChanged;
+
+            _muteBorder?.Dispose();
+            _muteBorder = null;
 
             InputHotkeyEngine.Shutdown();
             AudioManager.Dispose();
