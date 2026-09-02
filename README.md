@@ -63,8 +63,8 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 ### Hotkeys
 - Fully customizable hotkeys for mic mute, speaker mute, overlay toggle, push to talk, and push to mute
 - Supports single keys (e.g. `F8`), modifier combos (e.g. `Ctrl+Shift+M`), and mouse buttons (middle, side buttons 4 and 5)
-- Keys pass through to other applications by default, so binding a key never stops it working elsewhere
-- Optional per-hotkey "block in other apps" for when you do want exclusive use
+- The mic mute hotkey can optionally pass through to other applications, so binding a key there need not stop it working elsewhere
+- All other hotkeys are exclusive, so a held push-to-talk or cough key never types into whatever has focus
 - Clear button to remove any hotkey instantly
 - All hotkeys work globally regardless of which application is in focus
 

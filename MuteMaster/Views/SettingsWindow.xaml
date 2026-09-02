@@ -391,12 +391,7 @@
                                             Click="ClearHotkey_Click" Tag="HotKeyMuteOutput"/>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="PassThroughOutput" Tag="HotKeyMuteOutput"
-                                      Content="Pass through to other apps"
-                                      FontSize="11" Foreground="{DynamicResource TextSecondary}"
-                                      HorizontalAlignment="Right" Margin="0,0,0,6"
-                                      Checked="PassThrough_Changed" Unchecked="PassThrough_Changed"/>
-                            <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
+                           <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
                             <Grid Margin="0,0,0,6">
                                 <TextBlock Text="Toggle overlay" Style="{StaticResource RowLabel}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -406,12 +401,7 @@
                                             Click="ClearHotkey_Click" Tag="HotKeyToggleOverlay"/>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="PassThroughOverlay" Tag="HotKeyToggleOverlay"
-                                      Content="Pass through to other apps"
-                                      FontSize="11" Foreground="{DynamicResource TextSecondary}"
-                                      HorizontalAlignment="Right" Margin="0,0,0,6"
-                                      Checked="PassThrough_Changed" Unchecked="PassThrough_Changed"/>
-                            <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
+                           <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
                             <Grid>
                                 <TextBlock Text="Push to talk" Style="{StaticResource RowLabel}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -421,12 +411,7 @@
                                             Click="ClearHotkey_Click" Tag="HotKeyPushToTalk"/>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="PassThroughPTT" Tag="HotKeyPushToTalk"
-                                      Content="Pass through to other apps"
-                                      FontSize="11" Foreground="{DynamicResource TextSecondary}"
-                                      HorizontalAlignment="Right" Margin="0,0,0,6"
-                                      Checked="PassThrough_Changed" Unchecked="PassThrough_Changed"/>
-                            <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
+                           <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
                             <Grid>
                                 <TextBlock Text="Push to mute" Style="{StaticResource RowLabel}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -436,12 +421,7 @@
                                             Click="ClearHotkey_Click" Tag="HotKeyPushToMute"/>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="PassThroughPTM" Tag="HotKeyPushToMute"
-                                      Content="Pass through to other apps"
-                                      FontSize="11" Foreground="{DynamicResource TextSecondary}"
-                                      HorizontalAlignment="Right" Margin="0,0,0,6"
-                                      Checked="PassThrough_Changed" Unchecked="PassThrough_Changed"/>
-                        </StackPanel>
+                       </StackPanel>
                     </Border>
 
                 </StackPanel>

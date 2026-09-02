@@ -341,10 +341,10 @@ namespace MuteMaster
             Add("MuteMic", "Mute microphone", s.HotKeyMuteMic, s.HotKeyMuteMicPassThrough,
                 HotkeyMode.Toggle, () => AudioManager.ToggleMicMute());
 
-            Add("MuteOutput", "Mute speakers", s.HotKeyMuteOutput, s.HotKeyMuteOutputPassThrough,
+            Add("MuteOutput", "Mute speakers", s.HotKeyMuteOutput, passThrough: false,
                 HotkeyMode.Toggle, () => AudioManager.ToggleOutputMute());
 
-            Add("ToggleOverlay", "Toggle overlay", s.HotKeyToggleOverlay, s.HotKeyToggleOverlayPassThrough,
+            Add("ToggleOverlay", "Toggle overlay", s.HotKeyToggleOverlay, passThrough: false,
                 HotkeyMode.Toggle, () => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     bool shown = _overlay?.IsOverlayShown == true;
@@ -357,7 +357,7 @@ namespace MuteMaster
             bool pttWanted = s.PushToTalkEnabled && !string.IsNullOrWhiteSpace(s.HotKeyPushToTalk);
             if (pttWanted)
             {
-                Add("PushToTalk", "Push to talk", s.HotKeyPushToTalk, s.HotKeyPushToTalkPassThrough,
+                Add("PushToTalk", "Push to talk", s.HotKeyPushToTalk, passThrough: false,
                     HotkeyMode.Hold,
                     () => AudioManager.SetMicMuteNoSound(false),
                     () => AudioManager.SetMicMuteNoSound(true));
@@ -372,7 +372,7 @@ namespace MuteMaster
             }
             else if (ptmWanted)
             {
-                Add("PushToMute", "Push to mute", s.HotKeyPushToMute, s.HotKeyPushToMutePassThrough,
+                Add("PushToMute", "Push to mute", s.HotKeyPushToMute, passThrough: false,
                     HotkeyMode.Hold,
                     () =>
                     {

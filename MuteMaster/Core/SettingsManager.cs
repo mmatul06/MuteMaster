@@ -1,4 +1,4 @@
-using MuteMaster.Core.Hotkeys;
+﻿using MuteMaster.Core.Hotkeys;
 using MuteMaster.Models;
 using System;
 using System.IO;
@@ -59,18 +59,13 @@ namespace MuteMaster.Core
 
         /// <summary>
         /// Files written before pass-through existed carry no preference, so
-        /// derive one per chord. Push to talk is pinned to pass-through: its
-        /// old hook never swallowed anything, and changing that silently would
-        /// be a regression for existing users.
+        /// derive one for the mic mute chord, the only binding that offers it.
         /// </summary>
         private static void MigrateHotkeys()
         {
             if (Current.HotkeySchemaVersion >= CurrentHotkeySchema) return;
 
-            Current.HotKeyMuteMicPassThrough       = !DefaultSwallowFor(Current.HotKeyMuteMic);
-            Current.HotKeyMuteOutputPassThrough    = !DefaultSwallowFor(Current.HotKeyMuteOutput);
-            Current.HotKeyToggleOverlayPassThrough = !DefaultSwallowFor(Current.HotKeyToggleOverlay);
-            Current.HotKeyPushToTalkPassThrough    = true;
+            Current.HotKeyMuteMicPassThrough = !DefaultSwallowFor(Current.HotKeyMuteMic);
 
             Current.HotkeySchemaVersion = CurrentHotkeySchema;
             Save();

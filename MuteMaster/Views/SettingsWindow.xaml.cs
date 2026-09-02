@@ -336,11 +336,23 @@ namespace MuteMaster.Views
             }
 
             string tag = box.Tag?.ToString() ?? "";
-            box.Text = chord.Format();
-            SetPassThrough(tag, !chord.DefaultSwallow());
-            SyncPassThroughChecks();
-            ApplyHotkeyChange(box, chord.Format());
             Keyboard.ClearFocus();
+
+            // Bindings other than mic mute always hide their key, so a bare
+            // typing key needs the same confirmation the checkbox gives.
+            if (AlwaysSwallows(tag) && !ConfirmSwallow(chord.Format()))
+            {
+                box.Text = CurrentHotkeyFor(box);
+                return;
+            }
+
+            box.Text = chord.Format();
+            if (!AlwaysSwallows(tag))
+            {
+                SettingsManager.Current.HotKeyMuteMicPassThrough = !chord.DefaultSwallow();
+                SyncPassThroughChecks();
+            }
+            ApplyHotkeyChange(box, chord.Format());
         }
 
         /// <summary>
@@ -357,6 +369,18 @@ namespace MuteMaster.Views
                 _activeHotkeyBox = null;
         }
 
+        /// <summary>Warns before a chord is hidden from every other application.</summary>
+        private static bool ConfirmSwallow(string chordText)
+        {
+            if (!InputChord.TryParse(chordText, out var chord)) return true;
+            if (!chord.IsRiskyToSwallow()) return true;
+
+            return MessageBox.Show(
+                $"MuteMaster will block {chord.Format()} in every application while it is running." +
+                Environment.NewLine + Environment.NewLine + "Continue?",
+                "MuteMaster", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        }
+
         private static string CurrentHotkeyFor(TextBox box) => HotkeyTextFor(box.Tag?.ToString() ?? "");
 
         private static string HotkeyTextFor(string tag) => tag switch
@@ -369,37 +393,17 @@ namespace MuteMaster.Views
             _ => string.Empty
         };
 
-        private static bool PassThroughFor(string tag) => tag switch
-        {
-            "HotKeyMuteMic"       => SettingsManager.Current.HotKeyMuteMicPassThrough,
-            "HotKeyMuteOutput"    => SettingsManager.Current.HotKeyMuteOutputPassThrough,
-            "HotKeyToggleOverlay" => SettingsManager.Current.HotKeyToggleOverlayPassThrough,
-            "HotKeyPushToTalk"    => SettingsManager.Current.HotKeyPushToTalkPassThrough,
-            "HotKeyPushToMute"    => SettingsManager.Current.HotKeyPushToMutePassThrough,
-            _ => true
-        };
-
-        private static void SetPassThrough(string tag, bool value)
-        {
-            switch (tag)
-            {
-                case "HotKeyMuteMic":       SettingsManager.Current.HotKeyMuteMicPassThrough = value; break;
-                case "HotKeyMuteOutput":    SettingsManager.Current.HotKeyMuteOutputPassThrough = value; break;
-                case "HotKeyToggleOverlay": SettingsManager.Current.HotKeyToggleOverlayPassThrough = value; break;
-                case "HotKeyPushToTalk":    SettingsManager.Current.HotKeyPushToTalkPassThrough = value; break;
-                case "HotKeyPushToMute":    SettingsManager.Current.HotKeyPushToMutePassThrough = value; break;
-            }
-        }
+        /// <summary>
+        /// Only the mic mute chord is optional. Every other binding hides its
+        /// key from other applications, so a held cough key cannot type.
+        /// </summary>
+        private static bool AlwaysSwallows(string tag) => tag != "HotKeyMuteMic";
 
         private void SyncPassThroughChecks()
         {
             bool wasLoading = _loading;
             _loading = true;
-            PassThroughMic.IsChecked     = PassThroughFor("HotKeyMuteMic");
-            PassThroughOutput.IsChecked  = PassThroughFor("HotKeyMuteOutput");
-            PassThroughOverlay.IsChecked = PassThroughFor("HotKeyToggleOverlay");
-            PassThroughPTT.IsChecked     = PassThroughFor("HotKeyPushToTalk");
-            PassThroughPTM.IsChecked     = PassThroughFor("HotKeyPushToMute");
+            PassThroughMic.IsChecked = SettingsManager.Current.HotKeyMuteMicPassThrough;
             _loading = wasLoading;
         }
 
@@ -413,25 +417,15 @@ namespace MuteMaster.Views
             // Hiding a bare printable or navigation key removes it from every
             // application on the machine — exactly the trap that made Ctrl+O
             // and PageUp unusable before.
-            if (!passThrough
-                && InputChord.TryParse(HotkeyTextFor(tag), out var chord)
-                && chord.IsRiskyToSwallow())
+            if (!passThrough && !ConfirmSwallow(HotkeyTextFor(tag)))
             {
-                var answer = MessageBox.Show(
-                    $"MuteMaster will block {chord.Format()} in every application while it is running." +
-                    Environment.NewLine + Environment.NewLine + "Continue?",
-                    "MuteMaster", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-                if (answer != MessageBoxResult.Yes)
-                {
-                    _loading = true;
-                    box.IsChecked = true;
-                    _loading = false;
-                    return;
-                }
+                _loading = true;
+                box.IsChecked = true;
+                _loading = false;
+                return;
             }
 
-            SetPassThrough(tag, passThrough);
+            SettingsManager.Current.HotKeyMuteMicPassThrough = passThrough;
             SaveAndApply(hotkeysChanged: true);
         }
 

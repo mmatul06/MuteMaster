@@ -47,23 +47,11 @@ namespace MuteMaster.Models
         [JsonPropertyName("hotKeyPushToMute")]
         public string HotKeyPushToMute { get; set; } = string.Empty;
 
-        // Whether each hotkey still reaches the app the user is working in.
-        // The old RegisterHotKey backend always swallowed the key; these let a
-        // binding coexist with an application's own shortcut.
+        // Whether the mic mute hotkey still reaches the app in front. Only
+        // this one is optional: every other binding hides its key, so a held
+        // cough key cannot type into whatever has focus.
         [JsonPropertyName("hotKeyMuteMicPassThrough")]
         public bool HotKeyMuteMicPassThrough { get; set; } = true;
-
-        [JsonPropertyName("hotKeyMuteOutputPassThrough")]
-        public bool HotKeyMuteOutputPassThrough { get; set; } = true;
-
-        [JsonPropertyName("hotKeyToggleOverlayPassThrough")]
-        public bool HotKeyToggleOverlayPassThrough { get; set; } = true;
-
-        [JsonPropertyName("hotKeyPushToTalkPassThrough")]
-        public bool HotKeyPushToTalkPassThrough { get; set; } = true;
-
-        [JsonPropertyName("hotKeyPushToMutePassThrough")]
-        public bool HotKeyPushToMutePassThrough { get; set; } = true;
 
         /// <summary>0 = written before pass-through existed. See SettingsManager.</summary>
         [JsonPropertyName("hotkeySchemaVersion")]
