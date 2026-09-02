@@ -1,4 +1,4 @@
-# MuteMaster
+﻿# MuteMaster
 
 > A lightweight Windows utility for instant, system-wide microphone and speaker mute control — with a customizable overlay, real-time mic level visualization, and fully configurable hotkeys.
 
@@ -22,7 +22,7 @@
 
 ## Overview
 
-MuteMaster gives you instant, OS-level control over your microphone and speakers from anywhere on your system — no matter which app is in focus. A minimal always-on-top overlay shows your current mute status at a glance, with real-time mic level bars and fully customizable hotkeys supporting single keys and modifier combos.
+MuteMaster gives you instant, OS-level control over your microphone and speakers from anywhere on your system — no matter which app is in focus. A minimal always-on-top overlay shows your current mute status at a glance, with real-time mic level bars and fully customizable hotkeys supporting single keys, modifier combos and mouse side buttons.
 
 Built with .NET 9 and WPF for native Windows performance, MuteMaster runs quietly in your system tray and uses minimal CPU and memory at idle.
 
@@ -58,7 +58,9 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 
 ### Hotkeys
 - Fully customizable hotkeys for mic mute, speaker mute, overlay toggle, and push to talk
-- Supports single keys (e.g. `F8`) and modifier combos (e.g. `Ctrl+Shift+M`) — including for push to talk
+- Supports single keys (e.g. `F8`), modifier combos (e.g. `Ctrl+Shift+M`), and mouse buttons (middle, side buttons 4 and 5)
+- Keys pass through to other applications by default, so binding a key never stops it working elsewhere
+- Optional per-hotkey "block in other apps" for when you do want exclusive use
 - Clear button to remove any hotkey instantly
 - All hotkeys work globally regardless of which application is in focus
 
@@ -130,7 +132,6 @@ dotnet run
 | Package | Purpose |
 |---|---|
 | NAudio | WASAPI audio control, mic level monitoring |
-| NHotkey.Wpf | Global hotkey registration |
 | Hardcodet.NotifyIcon.Wpf | System tray icon |
 
 ---
@@ -140,7 +141,6 @@ dotnet run
 | Library | License |
 |---|---|
 | [NAudio](https://github.com/naudio/NAudio) | MIT License |
-| [NHotkey.Wpf](https://github.com/thomaslevesque/NHotkey) | MIT License |
 | [Hardcodet.NotifyIcon.Wpf](https://github.com/hardcodet/wpf-notifyicon) | CPOL License |
 
 ---

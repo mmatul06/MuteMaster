@@ -1,5 +1,6 @@
 ﻿using Hardcodet.Wpf.TaskbarNotification;
 using MuteMaster.Core;
+using MuteMaster.Core.Hotkeys;
 using MuteMaster.Views;
 using System;
 using System.Collections.Generic;
@@ -25,9 +26,10 @@ namespace MuteMaster
 
         // Push to talk state, so a settings change does not re-arm (and
         // re-mute) an already running push to talk hook.
-        private bool _pttRunning;
-        private string _pttHotkey = string.Empty;
+        private bool _pttArmed;
+        private readonly Dictionary<string, string> _hotkeyLabels = new();
         private string _lastHotkeyWarning = string.Empty;
+
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -222,74 +224,84 @@ namespace MuteMaster
         {
             var s = SettingsManager.Current;
             var problems = new List<string>();
+            var registrations = new List<HotkeyRegistration>();
+            _hotkeyLabels.Clear();
 
-            void Track(string label, string combo, HotkeyResult result)
+            void Add(string name, string label, string chordText, bool passThrough,
+                     HotkeyMode mode, Action? onPressed, Action? onReleased = null)
             {
-                if (result == HotkeyResult.AlreadyInUse)
-                    problems.Add($"{label} ({combo}) is already in use by another application.");
-                else if (result == HotkeyResult.Invalid)
-                    problems.Add($"{label} ({combo}) is not a valid key combination.");
+                if (string.IsNullOrWhiteSpace(chordText)) return;
+
+                if (!InputChord.TryParse(chordText, out var chord))
+                {
+                    problems.Add($"{label} ({chordText}) is not a valid combination.");
+                    return;
+                }
+
+                _hotkeyLabels[name] = $"{label} ({chord.Format()})";
+                registrations.Add(new HotkeyRegistration
+                {
+                    Name = name,
+                    Chord = chord,
+                    Mode = mode,
+                    Swallow = !passThrough,
+                    OnPressed = onPressed,
+                    OnReleased = onReleased
+                });
             }
 
-            Track("Mute microphone", s.HotKeyMuteMic,
-                HotkeyManager.Register("MuteMic", s.HotKeyMuteMic, () => AudioManager.ToggleMicMute()));
+            Add("MuteMic", "Mute microphone", s.HotKeyMuteMic, s.HotKeyMuteMicPassThrough,
+                HotkeyMode.Toggle, () => AudioManager.ToggleMicMute());
 
-            Track("Mute speakers", s.HotKeyMuteOutput,
-                HotkeyManager.Register("MuteOutput", s.HotKeyMuteOutput, () => AudioManager.ToggleOutputMute()));
+            Add("MuteOutput", "Mute speakers", s.HotKeyMuteOutput, s.HotKeyMuteOutputPassThrough,
+                HotkeyMode.Toggle, () => AudioManager.ToggleOutputMute());
 
-            Track("Toggle overlay", s.HotKeyToggleOverlay,
-                HotkeyManager.Register("ToggleOverlay", s.HotKeyToggleOverlay, () =>
+            Add("ToggleOverlay", "Toggle overlay", s.HotKeyToggleOverlay, s.HotKeyToggleOverlayPassThrough,
+                HotkeyMode.Toggle, () => Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        bool shown = _overlay?.IsOverlayShown == true;
-                        // Session-only: a global hotkey fires from anywhere, so
-                        // an accidental press must not hide the overlay for good.
-                        _overlay?.SetVisible(!shown, persist: false);
-                        RebuildTrayMenu();
-                    }));
-                }));
+                    bool shown = _overlay?.IsOverlayShown == true;
+                    // Session-only: a global hotkey fires from anywhere, so an
+                    // accidental press must not hide the overlay for good.
+                    _overlay?.SetVisible(!shown, persist: false);
+                    RebuildTrayMenu();
+                })));
 
-            ApplyPushToTalk(s.PushToTalkEnabled && !string.IsNullOrWhiteSpace(s.HotKeyPushToTalk),
-                            s.HotKeyPushToTalk, problems);
+            bool pttWanted = s.PushToTalkEnabled && !string.IsNullOrWhiteSpace(s.HotKeyPushToTalk);
+            if (pttWanted)
+            {
+                Add("PushToTalk", "Push to talk", s.HotKeyPushToTalk, s.HotKeyPushToTalkPassThrough,
+                    HotkeyMode.Hold,
+                    () => AudioManager.SetMicMuteNoSound(false),
+                    () => AudioManager.SetMicMuteNoSound(true));
+            }
+
+            var results = InputHotkeyEngine.Apply(registrations);
+
+            foreach (var pair in results)
+            {
+                string label = _hotkeyLabels.TryGetValue(pair.Key, out var l) ? l : pair.Key;
+                switch (pair.Value)
+                {
+                    case BindingResult.Blocked:
+                        problems.Add($"{label} cannot be used as a hotkey."); break;
+                    case BindingResult.Duplicate:
+                        problems.Add($"{label} is assigned to more than one action."); break;
+                    case BindingResult.KeyboardUnavailable:
+                        problems.Add("The keyboard hook could not be installed, so keyboard hotkeys are inactive."); break;
+                    case BindingResult.MouseUnavailable:
+                        problems.Add("The mouse hook could not be installed, so mouse buttons are inactive."); break;
+                }
+            }
+
+            // Push to talk starts from a muted mic, but only when it is newly
+            // armed. Re-muting on every settings change was the old bug.
+            bool pttArmed = pttWanted
+                            && results.TryGetValue("PushToTalk", out var pttResult)
+                            && pttResult == BindingResult.Registered;
+            if (pttArmed && !_pttArmed) AudioManager.SetMicMuteNoSound(true);
+            _pttArmed = pttArmed;
 
             ReportHotkeyProblems(problems);
-        }
-
-        /// <summary>
-        /// Only (re)starts the hook when the push to talk configuration actually
-        /// changed. Re-arming it forces the mic muted, which used to happen on
-        /// every unrelated settings change.
-        /// </summary>
-        private void ApplyPushToTalk(bool wanted, string hotkey, List<string> problems)
-        {
-            if (!wanted)
-            {
-                if (_pttRunning)
-                {
-                    PushToTalkManager.Stop();
-                    _pttRunning = false;
-                    _pttHotkey = string.Empty;
-                }
-                return;
-            }
-
-            if (_pttRunning && _pttHotkey == hotkey) return;
-
-            PushToTalkManager.Stop();
-            bool started = PushToTalkManager.Start(hotkey);
-            _pttRunning = started;
-            _pttHotkey = started ? hotkey : string.Empty;
-
-            if (started)
-            {
-                // Push to talk starts from a muted mic by definition.
-                AudioManager.SetMicMuteNoSound(true);
-            }
-            else
-            {
-                problems.Add("Push to talk could not be registered");
-            }
         }
 
         private void ReportHotkeyProblems(List<string> problems)
@@ -341,8 +353,7 @@ namespace MuteMaster
             AudioManager.OutputMuteChanged -= OnOutputMuteChanged;
             AudioManager.DevicesChanged    -= OnDevicesChanged;
 
-            HotkeyManager.UnregisterAll();
-            PushToTalkManager.Stop();
+            InputHotkeyEngine.Shutdown();
             AudioManager.Dispose();
             _trayIcon?.Dispose();
 

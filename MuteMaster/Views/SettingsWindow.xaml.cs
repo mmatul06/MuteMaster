@@ -1,4 +1,5 @@
-using MuteMaster.Core;
+﻿using MuteMaster.Core;
+using MuteMaster.Core.Hotkeys;
 using MuteMaster.Models;
 using System;
 using System.Diagnostics;
@@ -9,6 +10,7 @@ using Microsoft.Win32;
 using TextBox = System.Windows.Controls.TextBox;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
 using MessageBox = System.Windows.MessageBox;
 using Application = System.Windows.Application;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
@@ -29,6 +31,11 @@ namespace MuteMaster.Views
             Loaded += OnLoaded;
             Closing += OnClosing;
             Closed += OnClosedWindow;
+
+            // While Settings has focus, bindings still fire but stop hiding
+            // keys, so a badly chosen chord can always be reached and undone.
+            Activated   += (s, e) => InputHotkeyEngine.SuspendSwallow = true;
+            Deactivated += (s, e) => InputHotkeyEngine.SuspendSwallow = false;
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
@@ -44,6 +51,8 @@ namespace MuteMaster.Views
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             SettingsManager.Flush();
+            InputHotkeyEngine.CancelCapture();
+            InputHotkeyEngine.SuspendSwallow = false;
 
             if (SettingsManager.Current.MinimizeToTray)
             {
@@ -54,6 +63,7 @@ namespace MuteMaster.Views
 
         private void OnClosedWindow(object? sender, EventArgs e)
         {
+            InputHotkeyEngine.SuspendSwallow = false;
             AudioManager.DevicesChanged -= OnDevicesChanged;
         }
 
@@ -127,6 +137,8 @@ namespace MuteMaster.Views
 
             ThemeLight.IsChecked = s.Theme == AppTheme.Light;
             ThemeDark.IsChecked = s.Theme == AppTheme.Dark;
+
+            SyncPassThroughChecks();
         }
 
         // -- Event handlers ------------------------------------------------
@@ -195,12 +207,52 @@ namespace MuteMaster.Views
         }
 
         // -- Hotkey capture ------------------------------------------------
+        // Captured through the input engine rather than WPF key/mouse events,
+        // so the chord travels the same decode path that will later match it,
+        // and a middle click is swallowed instead of autoscrolling.
 
         private void HotkeyBox_GotFocus(object sender, RoutedEventArgs e)
         {
             _activeHotkeyBox = sender as TextBox;
-            if (_activeHotkeyBox != null)
-                _activeHotkeyBox.Text = CapturePrompt;
+            if (_activeHotkeyBox == null) return;
+            _activeHotkeyBox.Text = CapturePrompt;
+
+            // No keyboard hook means no engine capture; fall back to the WPF
+            // key handler below.
+            if (InputHotkeyEngine.Status.HasFlag(HookStatus.KeyboardFailed)) return;
+
+            var box = _activeHotkeyBox;
+            InputHotkeyEngine.BeginCapture(chord =>
+                Dispatcher.BeginInvoke(new Action(() => OnChordCaptured(box, chord))));
+        }
+
+        private void OnChordCaptured(TextBox box, InputChord? captured)
+        {
+            if (ReferenceEquals(_activeHotkeyBox, box)) _activeHotkeyBox = null;
+
+            if (captured is not InputChord chord)
+            {
+                // Cancelled with Escape, clicked away, or timed out.
+                box.Text = CurrentHotkeyFor(box);
+                Keyboard.ClearFocus();
+                return;
+            }
+
+            if (chord.IsBlocked())
+            {
+                box.Text = CurrentHotkeyFor(box);
+                Keyboard.ClearFocus();
+                MessageBox.Show($"{chord.Format()} cannot be used as a hotkey.",
+                    "MuteMaster", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string tag = box.Tag?.ToString() ?? "";
+            box.Text = chord.Format();
+            SetPassThrough(tag, !chord.DefaultSwallow());
+            SyncPassThroughChecks();
+            ApplyHotkeyChange(box, chord.Format());
+            Keyboard.ClearFocus();
         }
 
         /// <summary>
@@ -210,13 +262,16 @@ namespace MuteMaster.Views
         private void HotkeyBox_LostFocus(object sender, RoutedEventArgs e)
         {
             if (sender is not TextBox box) return;
+            InputHotkeyEngine.CancelCapture();
             if (box.Text == CapturePrompt)
                 box.Text = CurrentHotkeyFor(box);
             if (ReferenceEquals(_activeHotkeyBox, box))
                 _activeHotkeyBox = null;
         }
 
-        private static string CurrentHotkeyFor(TextBox box) => (box.Tag?.ToString() ?? "") switch
+        private static string CurrentHotkeyFor(TextBox box) => HotkeyTextFor(box.Tag?.ToString() ?? "");
+
+        private static string HotkeyTextFor(string tag) => tag switch
         {
             "HotKeyMuteMic"       => SettingsManager.Current.HotKeyMuteMic,
             "HotKeyMuteOutput"    => SettingsManager.Current.HotKeyMuteOutput,
@@ -225,10 +280,78 @@ namespace MuteMaster.Views
             _ => string.Empty
         };
 
+        private static bool PassThroughFor(string tag) => tag switch
+        {
+            "HotKeyMuteMic"       => SettingsManager.Current.HotKeyMuteMicPassThrough,
+            "HotKeyMuteOutput"    => SettingsManager.Current.HotKeyMuteOutputPassThrough,
+            "HotKeyToggleOverlay" => SettingsManager.Current.HotKeyToggleOverlayPassThrough,
+            "HotKeyPushToTalk"    => SettingsManager.Current.HotKeyPushToTalkPassThrough,
+            _ => true
+        };
+
+        private static void SetPassThrough(string tag, bool value)
+        {
+            switch (tag)
+            {
+                case "HotKeyMuteMic":       SettingsManager.Current.HotKeyMuteMicPassThrough = value; break;
+                case "HotKeyMuteOutput":    SettingsManager.Current.HotKeyMuteOutputPassThrough = value; break;
+                case "HotKeyToggleOverlay": SettingsManager.Current.HotKeyToggleOverlayPassThrough = value; break;
+                case "HotKeyPushToTalk":    SettingsManager.Current.HotKeyPushToTalkPassThrough = value; break;
+            }
+        }
+
+        private void SyncPassThroughChecks()
+        {
+            bool wasLoading = _loading;
+            _loading = true;
+            PassThroughMic.IsChecked     = PassThroughFor("HotKeyMuteMic");
+            PassThroughOutput.IsChecked  = PassThroughFor("HotKeyMuteOutput");
+            PassThroughOverlay.IsChecked = PassThroughFor("HotKeyToggleOverlay");
+            PassThroughPTT.IsChecked     = PassThroughFor("HotKeyPushToTalk");
+            _loading = wasLoading;
+        }
+
+        private void PassThrough_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            if (sender is not CheckBox box || box.Tag is not string tag) return;
+
+            bool passThrough = box.IsChecked == true;
+
+            // Hiding a bare printable or navigation key removes it from every
+            // application on the machine — exactly the trap that made Ctrl+O
+            // and PageUp unusable before.
+            if (!passThrough
+                && InputChord.TryParse(HotkeyTextFor(tag), out var chord)
+                && chord.IsRiskyToSwallow())
+            {
+                var answer = MessageBox.Show(
+                    $"MuteMaster will block {chord.Format()} in every application while it is running." +
+                    Environment.NewLine + Environment.NewLine + "Continue?",
+                    "MuteMaster", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+                if (answer != MessageBoxResult.Yes)
+                {
+                    _loading = true;
+                    box.IsChecked = true;
+                    _loading = false;
+                    return;
+                }
+            }
+
+            SetPassThrough(tag, passThrough);
+            SaveAndApply(hotkeysChanged: true);
+        }
+
+        /// <summary>
+        /// Fallback used only when the keyboard hook is unavailable, so the
+        /// settings screen still works with hotkeys disabled.
+        /// </summary>
         private void HotkeyBox_KeyDown(object sender, KeyEventArgs e)
         {
             e.Handled = true;
             if (_activeHotkeyBox == null) return;
+            if (!InputHotkeyEngine.Status.HasFlag(HookStatus.KeyboardFailed)) return;
 
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (key == Key.Escape)
@@ -240,23 +363,21 @@ namespace MuteMaster.Views
             }
 
             // Ignore lone modifiers
-            if (key == Key.LeftCtrl || key == Key.RightCtrl ||
-                key == Key.LeftShift || key == Key.RightShift ||
-                key == Key.LeftAlt || key == Key.RightAlt ||
-                key == Key.LWin || key == Key.RWin) return;
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+                    or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
 
-            var modifiers = Keyboard.Modifiers;
-            string hotkey = HotkeyManager.FormatHotkey(key, modifiers);
-            _activeHotkeyBox.Text = hotkey;
-            ApplyHotkeyChange(_activeHotkeyBox, hotkey);
+            var chord = InputChord.FromKey(key, Keyboard.Modifiers);
+            if (chord.IsBlocked()) return;
+
+            _activeHotkeyBox.Text = chord.Format();
+            ApplyHotkeyChange(_activeHotkeyBox, chord.Format());
             _activeHotkeyBox = null;
             Keyboard.ClearFocus();
         }
 
         private void ApplyHotkeyChange(TextBox box, string value)
         {
-            string tag = box.Tag?.ToString() ?? "";
-            switch (tag)
+            switch (box.Tag?.ToString() ?? "")
             {
                 case "HotKeyMuteMic":
                     SettingsManager.Current.HotKeyMuteMic = value; break;

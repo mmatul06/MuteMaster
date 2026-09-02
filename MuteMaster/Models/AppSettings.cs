@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace MuteMaster.Models
 {
@@ -39,6 +39,25 @@ namespace MuteMaster.Models
 
         [JsonPropertyName("hotKeyPushToTalk")]
         public string HotKeyPushToTalk { get; set; } = string.Empty;
+
+        // Whether each hotkey still reaches the app the user is working in.
+        // The old RegisterHotKey backend always swallowed the key; these let a
+        // binding coexist with an application's own shortcut.
+        [JsonPropertyName("hotKeyMuteMicPassThrough")]
+        public bool HotKeyMuteMicPassThrough { get; set; } = true;
+
+        [JsonPropertyName("hotKeyMuteOutputPassThrough")]
+        public bool HotKeyMuteOutputPassThrough { get; set; } = true;
+
+        [JsonPropertyName("hotKeyToggleOverlayPassThrough")]
+        public bool HotKeyToggleOverlayPassThrough { get; set; } = true;
+
+        [JsonPropertyName("hotKeyPushToTalkPassThrough")]
+        public bool HotKeyPushToTalkPassThrough { get; set; } = true;
+
+        /// <summary>0 = written before pass-through existed. See SettingsManager.</summary>
+        [JsonPropertyName("hotkeySchemaVersion")]
+        public int HotkeySchemaVersion { get; set; } = 0;
 
         // Overlay appearance
         [JsonPropertyName("overlaySize")]
