@@ -478,6 +478,14 @@
                             <!-- Level bars -->
                             <Grid Margin="0,0,0,8">
                                 <StackPanel>
+                                    <TextBlock Text="Show apps using the mic" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock Text="Small icon row on the overlay" Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <ToggleButton x:Name="MicUsersToggle" Style="{StaticResource ToggleBtn}"
+                                              HorizontalAlignment="Right" Checked="MicUsers_Changed" Unchecked="MicUsers_Changed"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <StackPanel>
                                     <TextBlock Text="Red border when muted" Style="{StaticResource RowLabel}"/>
                                     <TextBlock Text="Frames every screen while the mic is off" Style="{StaticResource RowSub}"/>
                                 </StackPanel>

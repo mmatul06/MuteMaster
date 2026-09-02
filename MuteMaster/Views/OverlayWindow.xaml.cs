@@ -1,13 +1,17 @@
 ﻿using Microsoft.Win32;
 using MuteMaster.Core;
+using MuteMaster.Core.Meetings;
 using MuteMaster.Models;
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace MuteMaster.Views
@@ -51,6 +55,11 @@ namespace MuteMaster.Views
         private float _pendingLevel;
         private int _levelQueued;
 
+        private DispatcherTimer? _hoverTimer;
+        private IReadOnlyList<MicUser> _micUsers = Array.Empty<MicUser>();
+        private static readonly Dictionary<string, ImageSource?> _iconCache = new();
+        private const int MaxMicUserIcons = 3;
+
         private bool _positioning;
         private bool _dragging;
         private int _dragCursorX, _dragCursorY;
@@ -79,6 +88,8 @@ namespace MuteMaster.Views
 
             AudioManager.MicMuteChanged  += OnMicMuteChanged;
             AudioManager.MicLevelChanged += OnMicLevelChanged;
+            MicUsageWatcher.UsersChanged += OnMicUsersChanged;
+            _micUsers = MicUsageWatcher.Current;
 
             // Resolution changes, docking, Win+P and taskbar moves all shift the
             // work area out from under us. Without these the overlay silently
@@ -98,6 +109,7 @@ namespace MuteMaster.Views
 
             _initialised = true;
             SyncLevelMonitoring();
+            RenderMicUsers();
             UpdatePosition();
         }
 
@@ -167,6 +179,7 @@ namespace MuteMaster.Views
                 UpdateMuteVisuals(muted);
                 HandleAutoHide(muted);
                 SyncLevelMonitoring();
+                RenderMicUsers();
             }));
         }
 
@@ -248,11 +261,192 @@ namespace MuteMaster.Views
                 {
                     _autoHideTimer?.Stop();
                     _autoHideTimer = null;
-                    if (!_isMuted) Opacity = FadedOpacity;
+                    if (!_isMuted && !HasMicUsers) Opacity = FadedOpacity;
                 };
                 _autoHideTimer.Start();
             }
             // When muted, stay visible at full opacity (no timer needed)
+        }
+
+        // -- Apps using the mic -----------------------------------------
+
+        private bool HasMicUsers => SettingsManager.Current.MicUsersEnabled && _micUsers.Count > 0;
+
+        private void OnMicUsersChanged(IReadOnlyList<MicUser> users)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _micUsers = users;
+                RenderMicUsers();
+            }));
+        }
+
+        private void RenderMicUsers()
+        {
+            if (!_initialised) return;
+
+            MicUserIcons.Children.Clear();
+            MicUsersList.Children.Clear();
+
+            if (!HasMicUsers)
+            {
+                MicUsersPanel.Visibility = Visibility.Collapsed;
+                MicUsersPopup.IsOpen = false;
+                SyncHoverTimer();
+                UpdatePosition();
+                return;
+            }
+
+            int shown = Math.Min(MaxMicUserIcons, _micUsers.Count);
+            for (int i = 0; i < shown; i++)
+                MicUserIcons.Children.Add(BuildIcon(_micUsers[i], 16));
+
+            int extra = _micUsers.Count - shown;
+            MicUserOverflow.Text = extra > 0 ? $"+{extra}" : string.Empty;
+            MicUserOverflow.Visibility = extra > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            foreach (var user in _micUsers)
+                MicUsersList.Children.Add(BuildListRow(user));
+
+            // Dimmed while muted: those apps still hold the device open, they
+            // are simply not receiving anything.
+            MicUserIcons.Opacity = _isMuted ? 0.45 : 1.0;
+            MicUsersPanel.Visibility = Visibility.Visible;
+
+            // An app grabbing the mic is worth surfacing even if we had faded.
+            if (SettingsManager.Current.OverlayAutoHide && Opacity <= FadedOpacity)
+                Opacity = SettingsManager.Current.OverlayTransparency;
+
+            SyncHoverTimer();
+            UpdatePosition();
+        }
+
+        private static UIElement BuildIcon(MicUser user, double size)
+        {
+            var image = LoadIcon(user.ExecutablePath);
+            if (image != null)
+            {
+                return new Image
+                {
+                    Source = image,
+                    Width = size,
+                    Height = size,
+                    Margin = new Thickness(0, 0, 4, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    SnapsToDevicePixels = true
+                };
+            }
+
+            // No extractable icon (a packaged app, or no read access) — fall
+            // back to an initial so the row still says how many are listening.
+            return new Border
+            {
+                Width = size,
+                Height = size,
+                CornerRadius = new CornerRadius(4),
+                Background = new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x41)),
+                Margin = new Thickness(0, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = string.IsNullOrEmpty(user.DisplayName) ? "?" : user.DisplayName.Substring(0, 1).ToUpperInvariant(),
+                    FontSize = size * 0.62,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0xE0, 0xE0)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+        }
+
+        private static UIElement BuildListRow(MicUser user)
+        {
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 2, 0, 2)
+            };
+            row.Children.Add(BuildIcon(user, 14));
+            row.Children.Add(new TextBlock
+            {
+                Text = user.DisplayName,
+                FontSize = 11,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xD0, 0xD0, 0xD0)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(3, 0, 0, 0)
+            });
+            return row;
+        }
+
+        private static ImageSource? LoadIcon(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+
+            lock (_iconCache)
+            {
+                if (_iconCache.TryGetValue(path, out var cached)) return cached;
+            }
+
+            ImageSource? source = null;
+            try
+            {
+                using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
+                if (icon != null)
+                {
+                    source = Imaging.CreateBitmapSourceFromHIcon(
+                        icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    source.Freeze();
+                }
+            }
+            catch { }
+
+            lock (_iconCache)
+            {
+                if (_iconCache.Count > 64) _iconCache.Clear();
+                _iconCache[path] = source;
+            }
+            return source;
+        }
+
+        /// <summary>
+        /// The overlay is click-through, so WPF never receives mouse enter or
+        /// leave. Hover is detected by comparing the cursor against the window
+        /// rectangle instead, and only while there is something to reveal.
+        /// </summary>
+        private void SyncHoverTimer()
+        {
+            bool wanted = HasMicUsers && IsOverlayShown && !_positioning;
+
+            if (!wanted)
+            {
+                _hoverTimer?.Stop();
+                _hoverTimer = null;
+                MicUsersPopup.IsOpen = false;
+                return;
+            }
+
+            if (_hoverTimer != null) return;
+
+            _hoverTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromMilliseconds(150)
+            };
+            _hoverTimer.Tick += (s, e) => UpdateHover();
+            _hoverTimer.Start();
+        }
+
+        private void UpdateHover()
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            bool over = false;
+
+            if (hwnd != IntPtr.Zero
+                && WpfScreen.TryGetCursorPos(out int cx, out int cy)
+                && GetWindowRect(hwnd, out RECT r))
+            {
+                over = cx >= r.Left && cx < r.Right && cy >= r.Top && cy < r.Bottom;
+            }
+
+            if (MicUsersPopup.IsOpen != over) MicUsersPopup.IsOpen = over;
         }
 
         // -- Apply settings ---------------------------------------------
@@ -302,6 +496,7 @@ namespace MuteMaster.Views
 
             SyncFollowCursorTimer();
             SyncLevelMonitoring();
+            RenderMicUsers();
             UpdatePosition();
         }
 
@@ -599,6 +794,10 @@ namespace MuteMaster.Views
             SystemEvents.SessionSwitch          -= OnSessionSwitch;
             _hwndSource?.RemoveHook(WndProc);
             _hwndSource = null;
+
+            _hoverTimer?.Stop();
+            _hoverTimer = null;
+            MicUsageWatcher.UsersChanged -= OnMicUsersChanged;
 
             AudioManager.MicMuteChanged  -= OnMicMuteChanged;
             AudioManager.MicLevelChanged -= OnMicLevelChanged;

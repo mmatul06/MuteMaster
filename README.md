@@ -57,6 +57,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - Click-through mode — overlay never intercepts mouse clicks
 - Auto-hide mode — fades when mic is active, briefly appears on toggle
 - Optional red screen border while muted, on every monitor — hidden from screen shares and recordings
+- Optional row showing which apps are currently using your microphone, with names on hover
 - Multi-monitor support — overlay follows cursor to active monitor
 
 ### Hotkeys

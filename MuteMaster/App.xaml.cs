@@ -1,6 +1,7 @@
 ﻿using Hardcodet.Wpf.TaskbarNotification;
 using MuteMaster.Core;
 using MuteMaster.Core.Hotkeys;
+using MuteMaster.Core.Meetings;
 using MuteMaster.Views;
 using System;
 using System.Collections.Generic;
@@ -77,6 +78,8 @@ namespace MuteMaster
 
             _muteBorder = new MuteBorderManager();
             _muteBorder.SetMuted(AudioManager.IsMicMuted());
+
+            ApplyMicUsageWatcher();
 
             ReloadHotkeys();
 
@@ -435,6 +438,14 @@ namespace MuteMaster
         {
             _overlay?.ApplySettings();
             _muteBorder?.ApplySettings();
+            ApplyMicUsageWatcher();
+        }
+
+        /// <summary>Polling costs nothing when nobody asked for the feature.</summary>
+        private void ApplyMicUsageWatcher()
+        {
+            if (SettingsManager.Current.MicUsersEnabled) MicUsageWatcher.Start();
+            else MicUsageWatcher.Stop();
         }
 
         // -- Drag to position -------------------------------------------
@@ -468,6 +479,8 @@ namespace MuteMaster
             AudioManager.MicMuteChanged    -= OnMicMuteChanged;
             AudioManager.OutputMuteChanged -= OnOutputMuteChanged;
             AudioManager.DevicesChanged    -= OnDevicesChanged;
+
+            MicUsageWatcher.Stop();
 
             _muteBorder?.Dispose();
             _muteBorder = null;

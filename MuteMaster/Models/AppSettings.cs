@@ -91,6 +91,10 @@ namespace MuteMaster.Models
         [JsonPropertyName("overlayVisible")]
         public bool OverlayVisible { get; set; } = true;
 
+        /// <summary>Show which apps are holding the microphone open.</summary>
+        [JsonPropertyName("micUsersEnabled")]
+        public bool MicUsersEnabled { get; set; } = false;
+
         // Screen-edge frame shown while muted. Opt-in: it is deliberately
         // intrusive, so it should never appear without being asked for.
         [JsonPropertyName("muteBorderEnabled")]

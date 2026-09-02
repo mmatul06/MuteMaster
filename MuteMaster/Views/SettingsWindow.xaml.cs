@@ -129,6 +129,7 @@ namespace MuteMaster.Views
             TransparencySlider.Value = s.OverlayTransparency * 100;
             TransparencyLabel.Text = $"{(int)(s.OverlayTransparency * 100)}%";
 
+            MicUsersToggle.IsChecked = s.MicUsersEnabled;
             MuteBorderToggle.IsChecked = s.MuteBorderEnabled;
             BorderThicknessSlider.Value = s.MuteBorderThickness;
             BorderThicknessLabel.Text = $"{s.MuteBorderThickness}px";
@@ -500,6 +501,13 @@ namespace MuteMaster.Views
             SettingsManager.Current.OverlayTransparency = TransparencySlider.Value / 100.0;
             TransparencyLabel.Text = $"{(int)TransparencySlider.Value}%";
             SaveAndApply(debounceSave: true);
+        }
+
+        private void MicUsers_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            SettingsManager.Current.MicUsersEnabled = MicUsersToggle.IsChecked == true;
+            SaveAndApply();
         }
 
         private void MuteBorder_Changed(object sender, RoutedEventArgs e)
