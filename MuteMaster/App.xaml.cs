@@ -1,4 +1,4 @@
-using Hardcodet.Wpf.TaskbarNotification;
+﻿using Hardcodet.Wpf.TaskbarNotification;
 using MuteMaster.Core;
 using MuteMaster.Views;
 using System;
@@ -243,7 +243,9 @@ namespace MuteMaster
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         bool shown = _overlay?.IsOverlayShown == true;
-                        _overlay?.SetVisible(!shown);
+                        // Session-only: a global hotkey fires from anywhere, so
+                        // an accidental press must not hide the overlay for good.
+                        _overlay?.SetVisible(!shown, persist: false);
                         RebuildTrayMenu();
                     }));
                 }));

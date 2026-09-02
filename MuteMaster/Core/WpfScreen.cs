@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace MuteMaster.Core
@@ -15,6 +15,7 @@ namespace MuteMaster.Core
         public int WorkTop { get; init; }
         public int WorkRight { get; init; }
         public int WorkBottom { get; init; }
+
         /// <summary>Monitor scale factor, e.g. 1.5 for 150%.</summary>
         public double DpiScale { get; init; } = 1.0;
     }
@@ -27,6 +28,9 @@ namespace MuteMaster.Core
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromRect(ref RECT lprc, uint dwFlags);
+
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
@@ -36,6 +40,7 @@ namespace MuteMaster.Core
         [DllImport("shcore.dll")]
         private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
+        private const uint MONITOR_DEFAULTTONULL    = 0;
         private const uint MONITOR_DEFAULTTONEAREST = 2;
         private const int MDT_EFFECTIVE_DPI = 0;
 
@@ -64,6 +69,22 @@ namespace MuteMaster.Core
                 return true;
             }
             catch { return false; }
+        }
+
+        /// <summary>
+        /// True when the rectangle (device pixels) overlaps at least one
+        /// monitor. Used to catch positions stranded off-screen by a
+        /// resolution change, an undock, or Win+P. Fails open: if the check
+        /// itself errors, the caller should leave the window where it is.
+        /// </summary>
+        public static bool IsRectOnAnyMonitor(int left, int top, int width, int height)
+        {
+            try
+            {
+                var r = new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+                return MonitorFromRect(ref r, MONITOR_DEFAULTTONULL) != IntPtr.Zero;
+            }
+            catch { return true; }
         }
 
         /// <summary>Monitor under the mouse cursor, or null if it cannot be read.</summary>

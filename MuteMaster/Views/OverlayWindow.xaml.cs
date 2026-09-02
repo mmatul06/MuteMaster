@@ -1,3 +1,4 @@
+﻿using Microsoft.Win32;
 using MuteMaster.Core;
 using MuteMaster.Models;
 using System;
@@ -18,8 +19,13 @@ namespace MuteMaster.Views
         private const int WS_EX_NOACTIVATE  = 0x08000000;
 
         private const uint SWP_NOSIZE     = 0x0001;
-        private const uint SWP_NOZORDER   = 0x0004;
+        private const uint SWP_NOMOVE     = 0x0002;
         private const uint SWP_NOACTIVATE = 0x0010;
+
+        private static readonly IntPtr HWND_TOPMOST = new(-1);
+
+        private const int WM_DISPLAYCHANGE = 0x007E;
+        private const int WM_SETTINGCHANGE = 0x001A;
 
         private const double FadedOpacity = 0.08;
 
@@ -32,6 +38,9 @@ namespace MuteMaster.Views
         private bool _initialised;
         private DispatcherTimer? _autoHideTimer;
         private DispatcherTimer? _followCursorTimer;
+        private DispatcherTimer? _repositionTimer;
+        private DispatcherTimer? _topmostTimer;
+        private HwndSource? _hwndSource;
         private IntPtr _currentMonitor = IntPtr.Zero;
 
         private float _pendingLevel;
@@ -61,9 +70,81 @@ namespace MuteMaster.Views
             AudioManager.MicMuteChanged  += OnMicMuteChanged;
             AudioManager.MicLevelChanged += OnMicLevelChanged;
 
+            // Resolution changes, docking, Win+P and taskbar moves all shift the
+            // work area out from under us. Without these the overlay silently
+            // ends up off-screen while still reporting itself as visible.
+            _hwndSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            _hwndSource?.AddHook(WndProc);
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            SystemEvents.SessionSwitch          += OnSessionSwitch;
+
+            // Topmost can be lost to a full-screen app or an explorer restart.
+            _topmostTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromSeconds(10)
+            };
+            _topmostTimer.Tick += (s, e) => ReassertTopmost();
+            _topmostTimer.Start();
+
             _initialised = true;
             SyncLevelMonitoring();
             UpdatePosition();
+        }
+
+        // -- Display / session changes ----------------------------------
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_DISPLAYCHANGE || msg == WM_SETTINGCHANGE)
+                ScheduleReposition();
+            return IntPtr.Zero;
+        }
+
+        private void OnDisplaySettingsChanged(object? sender, EventArgs e) => ScheduleReposition();
+
+        private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason is SessionSwitchReason.SessionUnlock
+                          or SessionSwitchReason.ConsoleConnect
+                          or SessionSwitchReason.RemoteConnect)
+                ScheduleReposition();
+        }
+
+        /// <summary>
+        /// A display change fires several messages and the work area is not
+        /// final until they settle, so coalesce and reposition once.
+        /// </summary>
+        private void ScheduleReposition()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _repositionTimer?.Stop();
+                _repositionTimer ??= BuildRepositionTimer();
+                _repositionTimer.Start();
+            }));
+        }
+
+        private DispatcherTimer BuildRepositionTimer()
+        {
+            var t = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromMilliseconds(600)
+            };
+            t.Tick += (s, e) =>
+            {
+                _repositionTimer?.Stop();
+                UpdatePosition();
+                ReassertTopmost();
+            };
+            return t;
+        }
+
+        private void ReassertTopmost()
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            try { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+            catch { }
         }
 
         // -- Mute state -------------------------------------------------
@@ -187,11 +268,18 @@ namespace MuteMaster.Views
             }
             LevelBarsPanel.Margin = new Thickness(Math.Max(4, 8 * scale), 0, 0, 2);
 
-            // Only keep the faded opacity if auto-hide is on and the mic is live.
-            if (!s.OverlayAutoHide || _isMuted)
+            if (!s.OverlayAutoHide)
+            {
+                // A fade armed before auto-hide was switched off would still
+                // tick and blank the overlay with auto-hide showing as off.
+                _autoHideTimer?.Stop();
+                _autoHideTimer = null;
                 Opacity = s.OverlayTransparency;
-            else if (Opacity > FadedOpacity)
+            }
+            else if (_isMuted || Opacity > FadedOpacity)
+            {
                 Opacity = s.OverlayTransparency;
+            }
 
             ApplyClickThrough();
             Visibility = s.OverlayVisible ? Visibility.Visible : Visibility.Hidden;
@@ -231,19 +319,44 @@ namespace MuteMaster.Views
             screen ??= WpfScreen.GetScreenFromWindow(hwnd);
             if (screen == null) return;
 
-            _currentMonitor = screen.Handle;
-
-            // ActualWidth/Height are DPI-independent; convert with the scale of
-            // the monitor we are moving to, not the one we are currently on.
             double wDip = ActualWidth  > 0 ? ActualWidth  : 80;
             double hDip = ActualHeight > 0 ? ActualHeight : 52;
-            int w = (int)Math.Round(wDip * screen.DpiScale);
-            int h = (int)Math.Round(hDip * screen.DpiScale);
+
+            if (!TryPlaceOn(screen, s, wDip, hDip, out int x, out int y, out int w, out int h))
+            {
+                // The target monitor is gone or the corner now falls outside
+                // every display. Fall back to the primary screen rather than
+                // leaving the overlay stranded where nobody can see it.
+                var primary = WpfScreen.GetPrimaryScreen();
+                if (primary == null) return;
+                if (!TryPlaceOn(primary, s, wDip, hDip, out x, out y, out w, out h))
+                    return;
+                screen = primary;
+            }
+
+            _currentMonitor = screen.Handle;
+
+            // Re-assert topmost on every move: z-order can be lost to a
+            // full-screen app or an explorer restart.
+            try { SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE); }
+            catch { }
+        }
+
+        /// <summary>
+        /// Computes the corner position on <paramref name="screen"/> in device
+        /// pixels. Returns false when the result lands on no monitor at all.
+        /// </summary>
+        private static bool TryPlaceOn(ScreenInfo screen, AppSettings s, double wDip, double hDip,
+                                       out int x, out int y, out int w, out int h)
+        {
+            // ActualWidth/Height are DPI-independent; convert with the scale of
+            // the monitor we are moving to, not the one we are currently on.
+            w = (int)Math.Round(wDip * screen.DpiScale);
+            h = (int)Math.Round(hDip * screen.DpiScale);
 
             int ox = (int)Math.Round(s.OverlayOffsetX * screen.DpiScale);
             int oy = (int)Math.Round(s.OverlayOffsetY * screen.DpiScale);
 
-            int x, y;
             switch (s.OverlayCorner)
             {
                 case OverlayCorner.TopRight:
@@ -257,8 +370,7 @@ namespace MuteMaster.Views
                     x = screen.WorkLeft + ox; y = screen.WorkTop + oy; break;
             }
 
-            try { SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE); }
-            catch { }
+            return WpfScreen.IsRectOnAnyMonitor(x, y, w, h);
         }
 
         /// <summary>
@@ -315,15 +427,29 @@ namespace MuteMaster.Views
 
         // -- Visible toggle ---------------------------------------------
 
-        public void SetVisible(bool visible)
+        /// <summary>
+        /// Shows or hides the overlay. <paramref name="persist"/> is false for
+        /// hotkey toggles: a global hotkey can be pressed accidentally (or be
+        /// claimed from another app entirely), and writing that to disk left
+        /// the overlay hidden across restarts with no obvious cause.
+        /// </summary>
+        public void SetVisible(bool visible, bool persist = true)
         {
             Visibility = visible ? Visibility.Visible : Visibility.Hidden;
-            SettingsManager.Current.OverlayVisible = visible;
-            SettingsManager.Save();
+
+            if (persist)
+            {
+                SettingsManager.Current.OverlayVisible = visible;
+                SettingsManager.Save();
+            }
 
             SyncFollowCursorTimer();
             SyncLevelMonitoring();
-            if (visible) UpdatePosition();
+            if (visible)
+            {
+                UpdatePosition();
+                ReassertTopmost();
+            }
         }
 
         protected override void OnClosed(EventArgs e)
@@ -332,6 +458,17 @@ namespace MuteMaster.Views
             _autoHideTimer = null;
             _followCursorTimer?.Stop();
             _followCursorTimer = null;
+            _repositionTimer?.Stop();
+            _repositionTimer = null;
+            _topmostTimer?.Stop();
+            _topmostTimer = null;
+
+            // SystemEvents holds static handlers — leaking these keeps the
+            // window alive for the life of the process.
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            SystemEvents.SessionSwitch          -= OnSessionSwitch;
+            _hwndSource?.RemoveHook(WndProc);
+            _hwndSource = null;
 
             AudioManager.MicMuteChanged  -= OnMicMuteChanged;
             AudioManager.MicLevelChanged -= OnMicLevelChanged;
