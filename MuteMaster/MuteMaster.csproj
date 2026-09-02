@@ -11,7 +11,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\tray_active.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
+    <Product>MuteMaster</Product>
+    <Company>3M Design Solutions</Company>
+    <Authors>Muhtasim Mahbub</Authors>
+    <Copyright>Copyright (c) 2026 Muhtasim Mahbub</Copyright>
+    <Description>Global microphone and speaker mute utility for Windows</Description>
   </PropertyGroup>
 
   <!-- Release/publish settings -->

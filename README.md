@@ -1,6 +1,6 @@
 # MuteMaster
 
-> A lightweight Windows utility for instant, system-wide microphone and speaker mute control — with a customizable overlay, real-time mic level visualization, and fully configurable hotkeys.
+> A lightweight Windows utility for instant, system-wide microphone and speaker mute control with a customizable overlay, real-time mic level visualization, and fully configurable hotkeys.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)
 ![.NET](https://img.shields.io/badge/.NET-9.0-512BD4)
@@ -22,7 +22,7 @@
 
 ## Overview
 
-MuteMaster gives you instant, OS-level control over your microphone and speakers from anywhere on your system — no matter which app is in focus. A minimal always-on-top overlay shows your current mute status at a glance, with real-time mic level bars and fully customizable hotkeys supporting single keys, modifier combos and mouse side buttons.
+MuteMaster gives you instant, OS-level control over your microphone and speakers from anywhere on your system, no matter which app is in focus. A minimal always-on-top overlay shows your current mute status at a glance, with real-time mic level bars and fully customizable hotkeys supporting single keys, modifier combos and mouse side buttons.
 
 Built with .NET 9 and WPF for native Windows performance, MuteMaster runs quietly in your system tray and uses minimal CPU and memory at idle.
 
@@ -30,22 +30,23 @@ Built with .NET 9 and WPF for native Windows performance, MuteMaster runs quietl
 
 ## Download
 
-**[⬇ Download MuteMaster v1.0.0](https://github.com/mmatul06/MuteMaster/releases/latest)**
+**[⬇ Download MuteMaster v1.1.0](https://github.com/mmatul06/MuteMaster/releases/latest)**
 
-Extract the zip and run `MuteMaster.exe` — no installer required.
+Run `MuteMaster-1.1.0-Setup.exe`. It installs for the current user only, so
+Windows will not ask for administrator rights.
 
 ---
 
 ## Features
 
 ### Audio Control
-- Global microphone mute/unmute — affects all apps system-wide via Windows Core Audio (WASAPI)
+- Global microphone mute/unmute: Affects all apps system-wide via Windows Core Audio (WASAPI)
 - Global speaker/output device mute/unmute
 - Mute state stays in sync when the mic is muted from Windows or another app
 - Choose specific input and output devices independently, or use Windows Default
 - Switch the Windows default microphone or speakers straight from the tray menu
-- Push to talk mode — hold a key to unmute, release to remute
-- Push to mute (cough button) — hold a key to mute, release to restore
+- Push to talk mode: Hold a key to unmute, release to remute
+- Push to mute (cough button): Hold a key to mute, release to restore
 - Separate custom sounds for mute and unmute, with built-in default beep
 
 ### Overlay
@@ -55,11 +56,11 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - Push to talk indicator badge on overlay
 - Fully adjustable size and transparency
 - Drag the overlay anywhere on screen, or snap to a corner (TL, TR, BL, BR) with X/Y offset fine-tuning
-- Click-through mode — overlay never intercepts mouse clicks
-- Auto-hide mode — fades when mic is active, briefly appears on toggle
-- Optional red screen border while muted, on every monitor — hidden from screen shares and recordings
+- Click-through mode: Overlay never intercepts mouse clicks
+- Auto-hide mode: Fades when mic is active, briefly appears on toggle
+- Optional red screen border while muted, on every monitor, hidden from screen shares and recordings
 - Optional row showing which apps are currently using your microphone, with names on hover
-- Multi-monitor support — overlay follows cursor to active monitor
+- Multi-monitor support. Overlay follows cursor to active monitor
 
 ### Hotkeys
 - Fully customizable hotkeys for mic mute, speaker mute, overlay toggle, push to talk, and push to mute
@@ -70,7 +71,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - All hotkeys work globally regardless of which application is in focus
 
 ### Settings
-- Clean single-page settings window — light and dark theme
+- Clean single-page settings window, light and dark theme
 - Refresh button to detect newly connected audio devices
 - Import and export full settings as a JSON config file
 - Minimize to system tray on close
@@ -97,12 +98,26 @@ All hotkeys are fully remappable in Settings.
 ## Installation
 
 1. Go to [Releases](https://github.com/mmatul06/MuteMaster/releases)
-2. Download `MuteMaster-v1.0.0-win-x64.zip`
-3. Extract the zip to any folder (e.g. `C:\Tools\MuteMaster\`)
-4. Run `MuteMaster.exe`
-5. MuteMaster appears in your system tray — right-click for options or double-click to open Settings
+2. Download `MuteMaster-1.1.0-Setup.exe`
+3. Run it. Windows SmartScreen may warn that the publisher is unrecognized,
+   because the installer is not code signed. Choose **More info**, then
+   **Run anyway**
+4. MuteMaster appears in your system tray. Right-click for options, or
+   double-click to open Settings
 
-Settings are saved automatically to `%AppData%\MuteMaster\settings.json`.
+The app installs to `%LocalAppData%\Programs\MuteMaster` and adds a Start
+Menu entry. Settings are saved separately to
+`%AppData%\MuteMaster\settings.json`.
+
+### Updating
+
+Run the new installer over the top. It closes MuteMaster if it is running,
+replaces the old version in place, and keeps your settings.
+
+### Uninstalling
+
+Use **Apps & features**, or the Start Menu shortcut. The uninstaller asks
+whether to delete your settings, so answer **No** if you plan to reinstall.
 
 ---
 
@@ -112,7 +127,7 @@ Settings are saved automatically to `%AppData%\MuteMaster\settings.json`.
 |---|---|
 | Operating System | Windows 10 or Windows 11 (64-bit) |
 | Architecture | x64 |
-| Runtime | None — self-contained |
+| Runtime | None. Self-contained |
 | RAM | ~10 MB at idle |
 | Disk Space | ~180 MB (includes bundled runtime) |
 
@@ -130,8 +145,21 @@ Settings are saved automatically to `%AppData%\MuteMaster\settings.json`.
 git clone https://github.com/mmatul06/MuteMaster.git
 cd MuteMaster
 dotnet build
-dotnet run
+dotnet run --project MuteMaster
 ```
+
+### Building the installer
+
+Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(`winget install JRSoftware.InnoSetup`).
+
+```powershell
+.\Installeruild-release.ps1
+```
+
+This publishes a self-contained x64 build and compiles
+`dist\MuteMaster-<version>-Setup.exe`. The version comes from
+`MuteMaster.csproj`, so that is the only place a release number is set.
 
 ### NuGet Dependencies
 

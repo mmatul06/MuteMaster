@@ -38,7 +38,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
                     <TextBlock Text="MuteMaster" FontSize="20" FontWeight="Medium" Foreground="White"/>
                     <Border Background="#1A9E75" CornerRadius="3" Padding="6,2" Margin="8,2,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="v1.0.0" FontSize="11" FontWeight="Medium" Foreground="#A0E8D0"/>
+                        <TextBlock x:Name="VersionText" FontSize="11" FontWeight="Medium" Foreground="#A0E8D0"/>
                     </Border>
                 </StackPanel>
 

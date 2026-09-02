@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Navigation;
 
@@ -9,6 +10,9 @@ namespace MuteMaster.Views
         public AboutWindow()
         {
             InitializeComponent();
+
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            VersionText.Text = v == null ? "v1.1.0" : $"v{v.Major}.{v.Minor}.{v.Build}";
         }
 
         private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
