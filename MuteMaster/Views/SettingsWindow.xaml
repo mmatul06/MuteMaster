@@ -461,6 +461,14 @@
                                 <ComboBox x:Name="IconStyleCombo" Width="150" HorizontalAlignment="Right"
                                           SelectionChanged="IconStyle_Changed"/>
                             </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Background pill" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock Text="Dark backdrop behind the icon" Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <ToggleButton x:Name="OverlayBackgroundToggle" Style="{StaticResource ToggleBtn}"
+                                              HorizontalAlignment="Right" Checked="OverlayBackground_Changed" Unchecked="OverlayBackground_Changed"/>
+                            </Grid>
                             <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,8"/>
 
                             <!-- Level bars -->
@@ -493,8 +501,8 @@
                             <Grid Margin="0,0,0,6">
                                 <StackPanel>
                                     <TextBlock Text="Level bars" Style="{StaticResource RowLabel}"/>
-                                    <TextBlock Text="Slightly more CPU, and Windows shows the mic-in-use icon in the tray"
-                                               Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxWidth="210"/>
+                                    <TextBlock Text="Slight CPU cost; shows the mic-in-use icon in the tray"
+                                               Style="{StaticResource RowSub}"/>
                                 </StackPanel>
                                 <ToggleButton x:Name="LevelBarsToggle" Style="{StaticResource ToggleBtn}"
                                               HorizontalAlignment="Right" Checked="LevelBars_Changed" Unchecked="LevelBars_Changed"/>

@@ -644,6 +644,8 @@ namespace MuteMaster.Views
                 Opacity = s.OverlayTransparency;
             }
 
+            ApplyBackdrop();
+
             ApplyClickThrough();
             Visibility = s.OverlayVisible ? Visibility.Visible : Visibility.Hidden;
 
@@ -656,6 +658,28 @@ namespace MuteMaster.Views
             SyncLevelMonitoring();
             RenderMicUsers();
             UpdatePosition();
+        }
+
+        /// <summary>
+        /// Shows or hides the dark pill behind the indicator. Hidden still
+        /// means a Transparent brush rather than null: a null Background does
+        /// not hit-test, which would break drag positioning and the hover
+        /// check behind the mic-user list.
+        /// </summary>
+        private void ApplyBackdrop()
+        {
+            // Drag mode paints its own highlight; leave it be.
+            if (_positioning) return;
+
+            bool show = SettingsManager.Current.OverlayBackgroundEnabled;
+
+            RootBorder.Background = show
+                ? new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x18))
+                : Brushes.Transparent;
+            RootBorder.BorderBrush = show
+                ? new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF))
+                : Brushes.Transparent;
+            RootBorder.BorderThickness = new Thickness(0.5);
         }
 
         // -- Position ---------------------------------------------------
@@ -795,6 +819,7 @@ namespace MuteMaster.Views
 
             Visibility = Visibility.Visible;
             Opacity = 1.0;
+            RootBorder.Background = new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x18));
             RootBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1D, 0x9E, 0x75));
             RootBorder.BorderThickness = new Thickness(1.5);
             Cursor = Cursors.SizeAll;
@@ -810,8 +835,6 @@ namespace MuteMaster.Views
             _dragging = false;
             ReleaseMouseCapture();
 
-            RootBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
-            RootBorder.BorderThickness = new Thickness(0.5);
             Cursor = Cursors.Arrow;
 
             ApplySettings();

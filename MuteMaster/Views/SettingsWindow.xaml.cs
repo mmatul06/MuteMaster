@@ -153,6 +153,7 @@ namespace MuteMaster.Views
             IconStyleCombo.SelectedItem =
                 Array.Find(IconStyles, o => o.Value == s.OverlayIconStyle) ?? IconStyles[0];
 
+            OverlayBackgroundToggle.IsChecked = s.OverlayBackgroundEnabled;
             LevelBarsToggle.IsChecked = s.OverlayLevelBarsEnabled;
             AutoHideToggle.IsChecked = s.OverlayAutoHide;
             ClickThroughToggle.IsChecked = s.OverlayClickThrough;
@@ -546,6 +547,13 @@ namespace MuteMaster.Views
                 SettingsManager.Current.OverlayIconStyle = option.Value;
                 SaveAndApply();
             }
+        }
+
+        private void OverlayBackground_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            SettingsManager.Current.OverlayBackgroundEnabled = OverlayBackgroundToggle.IsChecked == true;
+            SaveAndApply();
         }
 
         private void LevelBars_Changed(object sender, RoutedEventArgs e)

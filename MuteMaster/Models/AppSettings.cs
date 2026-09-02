@@ -68,6 +68,11 @@ namespace MuteMaster.Models
         [JsonPropertyName("overlayIconStyle")]
         public OverlayIconStyle OverlayIconStyle { get; set; } = OverlayIconStyle.Classic;
 
+        /// <summary>Draw the dark pill behind the indicator. Off leaves the
+        /// icon floating on the desktop with no backdrop.</summary>
+        [JsonPropertyName("overlayBackgroundEnabled")]
+        public bool OverlayBackgroundEnabled { get; set; } = true;
+
         [JsonPropertyName("overlayLevelBarsEnabled")]
         public bool OverlayLevelBarsEnabled { get; set; } = true;
 
