@@ -99,6 +99,7 @@ namespace MuteMaster.Core.Hotkeys
         private static Thread? _hookThread;
         private static Thread? _dispatchThread;
         private static Timer? _watchdog;
+        private static Timer? _flushTimer;
         private static uint _hookThreadId;
         private static bool _started;
 
@@ -152,7 +153,11 @@ namespace MuteMaster.Core.Hotkeys
                 if (!_ready.Wait(3000))
                     Status = HookStatus.KeyboardFailed | HookStatus.MouseFailed;
 
+                EnableTraceIfRequested();
+
                 _watchdog = new Timer(_ => SafeWatchdog(), null, 250, 250);
+                _flushTimer = new Timer(_ => SafeTick(), null,
+                    System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
             }
         }
 
@@ -166,6 +171,8 @@ namespace MuteMaster.Core.Hotkeys
                 CancelCapture();
                 try { _watchdog?.Dispose(); } catch { }
                 _watchdog = null;
+                try { _flushTimer?.Dispose(); } catch { }
+                _flushTimer = null;
 
                 // Release anything still held so a hold binding cannot leave
                 // the mic open past exit.
@@ -256,6 +263,61 @@ namespace MuteMaster.Core.Hotkeys
         private static void SafeWatchdog()
         {
             try { _dispatcher.Watchdog(vk => vk != 0 && Down(vk)); } catch { }
+            FlushTrace();
+        }
+
+        // -- Optional tracing ------------------------------------------
+        // Hold bindings are hard to diagnose after the fact, so allow an
+        // opt-in log. Messages are queued and written from the watchdog
+        // timer; the hook callback must never touch the disk.
+
+        private static readonly ConcurrentQueue<string> _trace = new();
+        private static string? _tracePath;
+
+        private static void EnableTraceIfRequested()
+        {
+            if (Environment.GetEnvironmentVariable("MUTEMASTER_TRACE") != "1") return;
+
+            _tracePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mutemaster-trace.log");
+            _dispatcher.Trace = msg =>
+                _trace.Enqueue($"{DateTime.Now:HH:mm:ss.fff}  {msg}");
+        }
+
+        private static void FlushTrace()
+        {
+            if (_tracePath == null || _trace.IsEmpty) return;
+            try
+            {
+                var lines = new List<string>();
+                while (_trace.TryDequeue(out var line)) lines.Add(line);
+                if (lines.Count > 0) System.IO.File.AppendAllLines(_tracePath, lines);
+            }
+            catch { }
+        }
+
+        private static void SafeTick()
+        {
+            try
+            {
+                _dispatcher.Tick(vk => vk != 0 && Down(vk));
+                // A repeat may have re-armed another pending release.
+                if (_dispatcher.HasPendingRelease) ArmFlush();
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Schedules the deferred release of a hold binding. Called from the
+        /// hook callback, so it must do nothing but poke a timer.
+        /// </summary>
+        private static void ArmFlush()
+        {
+            try
+            {
+                _flushTimer?.Change(_dispatcher.ReleaseDebounceMs + 5,
+                                    System.Threading.Timeout.Infinite);
+            }
+            catch { }
         }
 
         // -- Binding ---------------------------------------------------
@@ -362,9 +424,11 @@ namespace MuteMaster.Core.Hotkeys
                         {
                             if (HandleCaptureKey(vk, down)) return (IntPtr)1;
                         }
-                        else if (_dispatcher.ProcessKey(vk, down, CurrentModifiers()))
+                        else
                         {
-                            return (IntPtr)1;
+                            bool hide = _dispatcher.ProcessKey(vk, down, CurrentModifiers());
+                            if (up && _dispatcher.HasPendingRelease) ArmFlush();
+                            if (hide) return (IntPtr)1;
                         }
                     }
                 }
@@ -447,9 +511,11 @@ namespace MuteMaster.Core.Hotkeys
                                 return (IntPtr)1;
                             }
                         }
-                        else if (_dispatcher.ProcessMouse(button, down, CurrentModifiers()))
+                        else
                         {
-                            return (IntPtr)1;
+                            bool hide = _dispatcher.ProcessMouse(button, down, CurrentModifiers());
+                            if (!down && _dispatcher.HasPendingRelease) ArmFlush();
+                            if (hide) return (IntPtr)1;
                         }
                     }
                 }

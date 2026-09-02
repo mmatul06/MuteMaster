@@ -103,6 +103,7 @@ namespace MuteMaster.Views
             var s = SettingsManager.Current;
 
             PushToTalkToggle.IsChecked = s.PushToTalkEnabled;
+            PushToMuteToggle.IsChecked = s.PushToMuteEnabled;
             ToggleSoundToggle.IsChecked = s.ToggleSoundEnabled;
             MuteSoundLabel.Text = string.IsNullOrEmpty(s.CustomMuteSound) ? "Default" :
                 System.IO.Path.GetFileName(s.CustomMuteSound);
@@ -113,6 +114,7 @@ namespace MuteMaster.Views
             HotkeyOutputBox.Text = s.HotKeyMuteOutput;
             HotkeyOverlayBox.Text = s.HotKeyToggleOverlay;
             HotkeyPTTBox.Text = s.HotKeyPushToTalk;
+            HotkeyPTMBox.Text = s.HotKeyPushToMute;
 
             SizeSlider.Value = s.OverlaySize;
             SizeLabel.Text = ((int)s.OverlaySize).ToString();
@@ -166,7 +168,35 @@ namespace MuteMaster.Views
         private void PushToTalk_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
-            SettingsManager.Current.PushToTalkEnabled = PushToTalkToggle.IsChecked == true;
+            bool on = PushToTalkToggle.IsChecked == true;
+            SettingsManager.Current.PushToTalkEnabled = on;
+
+            // The two hold modes are opposites; arming one disarms the other.
+            if (on && SettingsManager.Current.PushToMuteEnabled)
+            {
+                SettingsManager.Current.PushToMuteEnabled = false;
+                _loading = true;
+                PushToMuteToggle.IsChecked = false;
+                _loading = false;
+            }
+
+            SaveAndApply(hotkeysChanged: true);
+        }
+
+        private void PushToMute_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            bool on = PushToMuteToggle.IsChecked == true;
+            SettingsManager.Current.PushToMuteEnabled = on;
+
+            if (on && SettingsManager.Current.PushToTalkEnabled)
+            {
+                SettingsManager.Current.PushToTalkEnabled = false;
+                _loading = true;
+                PushToTalkToggle.IsChecked = false;
+                _loading = false;
+            }
+
             SaveAndApply(hotkeysChanged: true);
         }
 
@@ -277,6 +307,7 @@ namespace MuteMaster.Views
             "HotKeyMuteOutput"    => SettingsManager.Current.HotKeyMuteOutput,
             "HotKeyToggleOverlay" => SettingsManager.Current.HotKeyToggleOverlay,
             "HotKeyPushToTalk"    => SettingsManager.Current.HotKeyPushToTalk,
+            "HotKeyPushToMute"    => SettingsManager.Current.HotKeyPushToMute,
             _ => string.Empty
         };
 
@@ -286,6 +317,7 @@ namespace MuteMaster.Views
             "HotKeyMuteOutput"    => SettingsManager.Current.HotKeyMuteOutputPassThrough,
             "HotKeyToggleOverlay" => SettingsManager.Current.HotKeyToggleOverlayPassThrough,
             "HotKeyPushToTalk"    => SettingsManager.Current.HotKeyPushToTalkPassThrough,
+            "HotKeyPushToMute"    => SettingsManager.Current.HotKeyPushToMutePassThrough,
             _ => true
         };
 
@@ -297,6 +329,7 @@ namespace MuteMaster.Views
                 case "HotKeyMuteOutput":    SettingsManager.Current.HotKeyMuteOutputPassThrough = value; break;
                 case "HotKeyToggleOverlay": SettingsManager.Current.HotKeyToggleOverlayPassThrough = value; break;
                 case "HotKeyPushToTalk":    SettingsManager.Current.HotKeyPushToTalkPassThrough = value; break;
+                case "HotKeyPushToMute":    SettingsManager.Current.HotKeyPushToMutePassThrough = value; break;
             }
         }
 
@@ -308,6 +341,7 @@ namespace MuteMaster.Views
             PassThroughOutput.IsChecked  = PassThroughFor("HotKeyMuteOutput");
             PassThroughOverlay.IsChecked = PassThroughFor("HotKeyToggleOverlay");
             PassThroughPTT.IsChecked     = PassThroughFor("HotKeyPushToTalk");
+            PassThroughPTM.IsChecked     = PassThroughFor("HotKeyPushToMute");
             _loading = wasLoading;
         }
 
@@ -387,6 +421,8 @@ namespace MuteMaster.Views
                     SettingsManager.Current.HotKeyToggleOverlay = value; break;
                 case "HotKeyPushToTalk":
                     SettingsManager.Current.HotKeyPushToTalk = value; break;
+                case "HotKeyPushToMute":
+                    SettingsManager.Current.HotKeyPushToMute = value; break;
             }
             SaveAndApply(hotkeysChanged: true);
         }
@@ -632,6 +668,10 @@ namespace MuteMaster.Views
                 case "HotKeyPushToTalk":
                     SettingsManager.Current.HotKeyPushToTalk = "";
                     HotkeyPTTBox.Text = "";
+                    break;
+                case "HotKeyPushToMute":
+                    SettingsManager.Current.HotKeyPushToMute = "";
+                    HotkeyPTMBox.Text = "";
                     break;
             }
 

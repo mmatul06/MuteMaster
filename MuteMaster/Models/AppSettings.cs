@@ -14,6 +14,10 @@ namespace MuteMaster.Models
         [JsonPropertyName("pushToTalkEnabled")]
         public bool PushToTalkEnabled { get; set; } = false;
 
+        /// <summary>Hold to mute temporarily — the inverse of push to talk.</summary>
+        [JsonPropertyName("pushToMuteEnabled")]
+        public bool PushToMuteEnabled { get; set; } = false;
+
         [JsonPropertyName("toggleSoundEnabled")]
         public bool ToggleSoundEnabled { get; set; } = true;
 
@@ -40,6 +44,9 @@ namespace MuteMaster.Models
         [JsonPropertyName("hotKeyPushToTalk")]
         public string HotKeyPushToTalk { get; set; } = string.Empty;
 
+        [JsonPropertyName("hotKeyPushToMute")]
+        public string HotKeyPushToMute { get; set; } = string.Empty;
+
         // Whether each hotkey still reaches the app the user is working in.
         // The old RegisterHotKey backend always swallowed the key; these let a
         // binding coexist with an application's own shortcut.
@@ -54,6 +61,9 @@ namespace MuteMaster.Models
 
         [JsonPropertyName("hotKeyPushToTalkPassThrough")]
         public bool HotKeyPushToTalkPassThrough { get; set; } = true;
+
+        [JsonPropertyName("hotKeyPushToMutePassThrough")]
+        public bool HotKeyPushToMutePassThrough { get; set; } = true;
 
         /// <summary>0 = written before pass-through existed. See SettingsManager.</summary>
         [JsonPropertyName("hotkeySchemaVersion")]

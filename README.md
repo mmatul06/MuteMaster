@@ -44,6 +44,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - Mute state stays in sync when the mic is muted from Windows or another app
 - Choose specific input and output devices independently, or use Windows Default
 - Push to talk mode — hold a key to unmute, release to remute
+- Push to mute (cough button) — hold a key to mute, release to restore
 - Separate custom sounds for mute and unmute, with built-in default beep
 
 ### Overlay
@@ -57,7 +58,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 - Multi-monitor support — overlay follows cursor to active monitor
 
 ### Hotkeys
-- Fully customizable hotkeys for mic mute, speaker mute, overlay toggle, and push to talk
+- Fully customizable hotkeys for mic mute, speaker mute, overlay toggle, push to talk, and push to mute
 - Supports single keys (e.g. `F8`), modifier combos (e.g. `Ctrl+Shift+M`), and mouse buttons (middle, side buttons 4 and 5)
 - Keys pass through to other applications by default, so binding a key never stops it working elsewhere
 - Optional per-hotkey "block in other apps" for when you do want exclusive use
@@ -83,6 +84,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 | Mute / unmute speakers | `Ctrl+Shift+S` |
 | Toggle overlay visibility | `Ctrl+Shift+O` |
 | Push to talk | Unset |
+| Push to mute | Unset |
 
 All hotkeys are fully remappable in Settings.
 

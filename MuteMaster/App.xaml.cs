@@ -27,6 +27,10 @@ namespace MuteMaster
         // Push to talk state, so a settings change does not re-arm (and
         // re-mute) an already running push to talk hook.
         private bool _pttArmed;
+
+        // Push to mute restores whatever the mic was before the key went
+        // down, so holding it while already muted does not unmute on release.
+        private bool _micMutedBeforePush;
         private readonly Dictionary<string, string> _hotkeyLabels = new();
         private string _lastHotkeyWarning = string.Empty;
 
@@ -273,6 +277,25 @@ namespace MuteMaster
                     HotkeyMode.Hold,
                     () => AudioManager.SetMicMuteNoSound(false),
                     () => AudioManager.SetMicMuteNoSound(true));
+            }
+
+            // Push to mute is the inverse of push to talk, so the two cannot
+            // both be armed: one assumes the mic rests muted, the other unmuted.
+            bool ptmWanted = s.PushToMuteEnabled && !string.IsNullOrWhiteSpace(s.HotKeyPushToMute);
+            if (ptmWanted && pttWanted)
+            {
+                problems.Add("Push to mute is ignored while push to talk is enabled.");
+            }
+            else if (ptmWanted)
+            {
+                Add("PushToMute", "Push to mute", s.HotKeyPushToMute, s.HotKeyPushToMutePassThrough,
+                    HotkeyMode.Hold,
+                    () =>
+                    {
+                        _micMutedBeforePush = AudioManager.IsMicMuted();
+                        AudioManager.SetMicMuteNoSound(true);
+                    },
+                    () => AudioManager.SetMicMuteNoSound(_micMutedBeforePush));
             }
 
             var results = InputHotkeyEngine.Apply(registrations);

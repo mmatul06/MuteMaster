@@ -311,6 +311,15 @@
                             <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,8">
                                 <StackPanel>
+                                    <TextBlock Text="Push to mute" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock Text="Hold to mute, release to restore" Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <ToggleButton x:Name="PushToMuteToggle" Style="{StaticResource ToggleBtn}"
+                                              HorizontalAlignment="Right" Checked="PushToMute_Changed" Unchecked="PushToMute_Changed"/>
+                            </Grid>
+                            <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,8"/>
+                            <Grid Margin="0,0,0,8">
+                                <StackPanel>
                                     <TextBlock Text="Toggle sound" Style="{StaticResource RowLabel}"/>
                                     <TextBlock Text="Play sound on mute/unmute" Style="{StaticResource RowSub}"/>
                                 </StackPanel>
@@ -413,6 +422,21 @@
                                 </StackPanel>
                             </Grid>
                             <CheckBox x:Name="PassThroughPTT" Tag="HotKeyPushToTalk"
+                                      Content="Pass through to other apps"
+                                      FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                                      HorizontalAlignment="Right" Margin="0,0,0,6"
+                                      Checked="PassThrough_Changed" Unchecked="PassThrough_Changed"/>
+                            <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
+                            <Grid>
+                                <TextBlock Text="Push to mute" Style="{StaticResource RowLabel}"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBox x:Name="HotkeyPTMBox" Style="{StaticResource HotkeyBox}"
+                                             GotFocus="HotkeyBox_GotFocus" PreviewKeyDown="HotkeyBox_KeyDown" LostFocus="HotkeyBox_LostFocus" Tag="HotKeyPushToMute"/>
+                                    <Button Style="{StaticResource ClearBtn}" Content="✕" Margin="4,0,0,0"
+                                            Click="ClearHotkey_Click" Tag="HotKeyPushToMute"/>
+                                </StackPanel>
+                            </Grid>
+                            <CheckBox x:Name="PassThroughPTM" Tag="HotKeyPushToMute"
                                       Content="Pass through to other apps"
                                       FontSize="11" Foreground="{DynamicResource TextSecondary}"
                                       HorizontalAlignment="Right" Margin="0,0,0,6"
