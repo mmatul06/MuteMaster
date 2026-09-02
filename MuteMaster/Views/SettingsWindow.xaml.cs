@@ -22,6 +22,21 @@ namespace MuteMaster.Views
     {
         private const string CapturePrompt = "Press a key…";
 
+        private sealed record IconStyleOption(string Label, OverlayIconStyle Value)
+        {
+            public override string ToString() => Label;
+        }
+
+        private static readonly IconStyleOption[] IconStyles =
+        {
+            new("Classic disc", OverlayIconStyle.Classic),
+            new("Bare glyph", OverlayIconStyle.Glyph),
+            new("Solid badge", OverlayIconStyle.Badge),
+            new("Dot", OverlayIconStyle.Dot),
+            new("Level ring", OverlayIconStyle.Ring),
+            new("Status label", OverlayIconStyle.Label)
+        };
+
         private bool _loading = true;
         private TextBox? _activeHotkeyBox;
 
@@ -133,6 +148,10 @@ namespace MuteMaster.Views
             MuteBorderToggle.IsChecked = s.MuteBorderEnabled;
             BorderThicknessSlider.Value = s.MuteBorderThickness;
             BorderThicknessLabel.Text = $"{s.MuteBorderThickness}px";
+
+            if (IconStyleCombo.ItemsSource == null) IconStyleCombo.ItemsSource = IconStyles;
+            IconStyleCombo.SelectedItem =
+                Array.Find(IconStyles, o => o.Value == s.OverlayIconStyle) ?? IconStyles[0];
 
             LevelBarsToggle.IsChecked = s.OverlayLevelBarsEnabled;
             AutoHideToggle.IsChecked = s.OverlayAutoHide;
@@ -517,6 +536,16 @@ namespace MuteMaster.Views
             SettingsManager.Current.MuteBorderThickness = (int)BorderThicknessSlider.Value;
             BorderThicknessLabel.Text = $"{(int)BorderThicknessSlider.Value}px";
             SaveAndApply(debounceSave: true);
+        }
+
+        private void IconStyle_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (IconStyleCombo.SelectedItem is IconStyleOption option)
+            {
+                SettingsManager.Current.OverlayIconStyle = option.Value;
+                SaveAndApply();
+            }
         }
 
         private void LevelBars_Changed(object sender, RoutedEventArgs e)

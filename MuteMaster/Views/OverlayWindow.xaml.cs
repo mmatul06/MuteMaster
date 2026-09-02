@@ -12,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace MuteMaster.Views
@@ -66,6 +67,17 @@ namespace MuteMaster.Views
         private int _dragWindowX, _dragWindowY;
 
         private static readonly Random _rng = new();
+
+        // Mic outline, authored in a 24x24 box and scaled per style.
+        private static readonly Geometry MicBody  = Geometry.Parse("M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z");
+        private static readonly Geometry MicArc   = Geometry.Parse("M5 11a7 7 0 0 0 14 0");
+        private static readonly Geometry MicStand = Geometry.Parse("M12 18v3");
+        private static readonly Geometry MicSlash = Geometry.Parse("M4 4 20 20");
+
+        private const double RingMinThickness = 2.0;
+        private const double RingMaxThickness = 6.0;
+
+        private Ellipse? _levelRing;
 
         public OverlayWindow()
         {
@@ -185,14 +197,150 @@ namespace MuteMaster.Views
 
         private void UpdateMuteVisuals(bool muted)
         {
-            MutedCircle.Visibility  = muted ? Visibility.Visible : Visibility.Collapsed;
-            ActiveCircle.Visibility = muted ? Visibility.Collapsed : Visibility.Visible;
-            MutedIcon.Visibility    = muted ? Visibility.Visible : Visibility.Collapsed;
-            ActiveIcon.Visibility   = muted ? Visibility.Collapsed : Visibility.Visible;
+            RebuildIcon();
 
-            // Hide bars when muted
-            bool barsVisible = !muted && SettingsManager.Current.OverlayLevelBarsEnabled;
+            var s = SettingsManager.Current;
+            // Bars are hidden when muted, and permanently when the ring style is
+            // showing the level itself.
+            bool barsVisible = !muted
+                               && s.OverlayLevelBarsEnabled
+                               && s.OverlayIconStyle != OverlayIconStyle.Ring;
             LevelBarsPanel.Visibility = barsVisible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // -- Icon styles ------------------------------------------------
+
+        private void RebuildIcon()
+        {
+            _levelRing = null;
+            IconViewbox.Child = BuildIcon(SettingsManager.Current.OverlayIconStyle, _isMuted);
+        }
+
+        private static SolidColorBrush Col(string hex)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            return brush;
+        }
+
+        /// <summary>
+        /// Each style is authored 32 units tall; the Viewbox scales it to the
+        /// configured size and widths differ, so the label style can be wider.
+        /// </summary>
+        private FrameworkElement BuildIcon(OverlayIconStyle style, bool muted)
+        {
+            Brush accent = Col(muted ? "#E24B4A" : "#1D9E75");
+            Brush tint   = Col(muted ? "#33E24B4A" : "#331D9E75");
+            Brush onFill = Col(muted ? "#2B0B0B" : "#04241B");
+
+            switch (style)
+            {
+                case OverlayIconStyle.Glyph:
+                    return Host(MicGlyph(accent, 1.9, muted, true, 28));
+
+                case OverlayIconStyle.Badge:
+                    return Host(new Border
+                    {
+                        Width = 26,
+                        Height = 26,
+                        CornerRadius = new CornerRadius(7),
+                        Background = accent,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = MicGlyph(onFill, 2.2, muted, false, 17)
+                    });
+
+                case OverlayIconStyle.Dot:
+                    return Host(new Ellipse
+                    {
+                        Width = 14,
+                        Height = 14,
+                        Fill = accent,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+
+                case OverlayIconStyle.Ring:
+                {
+                    _levelRing = new Ellipse
+                    {
+                        Width = 28,
+                        Height = 28,
+                        Stroke = accent,
+                        StrokeThickness = RingMinThickness,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    var ring = new Grid { Width = 32, Height = 32 };
+                    ring.Children.Add(_levelRing);
+                    ring.Children.Add(MicGlyph(accent, 2.3, muted, false, 13));
+                    return ring;
+                }
+
+                case OverlayIconStyle.Label:
+                    return Host(new Border
+                    {
+                        CornerRadius = new CornerRadius(6),
+                        Background = muted ? accent : tint,
+                        Padding = new Thickness(9, 4, 9, 4),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock
+                        {
+                            Text = muted ? "MUTED" : "LIVE",
+                            FontSize = 11,
+                            FontWeight = FontWeights.Medium,
+                            Foreground = muted ? onFill : accent
+                        }
+                    }, fixedWidth: false);
+
+                case OverlayIconStyle.Classic:
+                default:
+                {
+                    var classic = new Grid { Width = 32, Height = 32 };
+                    classic.Children.Add(new Ellipse { Fill = tint });
+                    classic.Children.Add(MicGlyph(accent, 1.9, muted, true, 18));
+                    return classic;
+                }
+            }
+        }
+
+        private static Grid Host(UIElement child, bool fixedWidth = true)
+        {
+            var grid = new Grid { Height = 32 };
+            if (fixedWidth) grid.Width = 32;
+            grid.Children.Add(child);
+            return grid;
+        }
+
+        private static FrameworkElement MicGlyph(Brush stroke, double thickness,
+                                                 bool slash, bool stand, double size)
+        {
+            var canvas = new Canvas { Width = 24, Height = 24 };
+
+            void Add(Geometry geometry) => canvas.Children.Add(new Path
+            {
+                Data = geometry,
+                Stroke = stroke,
+                StrokeThickness = thickness,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round
+            });
+
+            Add(MicBody);
+            Add(MicArc);
+            if (stand) Add(MicStand);
+            if (slash) Add(MicSlash);
+
+            return new Viewbox
+            {
+                Width = size,
+                Height = size,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = canvas
+            };
         }
 
         // -- Level bars -------------------------------------------------
@@ -215,6 +363,16 @@ namespace MuteMaster.Views
         private void RenderLevel(float level)
         {
             if (_isMuted || !SettingsManager.Current.OverlayLevelBarsEnabled) return;
+
+            double strength = Math.Min(1, Math.Pow(Math.Max(0, level), 0.3));
+
+            // The ring style carries the level itself instead of the bars.
+            if (_levelRing != null)
+            {
+                _levelRing.StrokeThickness =
+                    RingMinThickness + (RingMaxThickness - RingMinThickness) * strength;
+                return;
+            }
 
             double amp = Math.Pow(Math.Max(0, level), 0.3) * 22;
             double noise = level > 0.005 ? (_rng.NextDouble() * 5 - 1) : 0;
@@ -458,7 +616,8 @@ namespace MuteMaster.Views
             // Scale icon viewbox and bar heights proportionally
             double scale = s.OverlaySize / 55.0;
             double iconSize = 32 * scale;
-            IconViewbox.Width  = iconSize;
+            // Width is left to the Viewbox: the label style is wider than tall.
+            IconViewbox.Width  = double.NaN;
             IconViewbox.Height = iconSize;
 
             // Scale bar dimensions
@@ -488,8 +647,7 @@ namespace MuteMaster.Views
             ApplyClickThrough();
             Visibility = s.OverlayVisible ? Visibility.Visible : Visibility.Hidden;
 
-            bool barsVisible = !_isMuted && s.OverlayLevelBarsEnabled;
-            LevelBarsPanel.Visibility = barsVisible ? Visibility.Visible : Visibility.Collapsed;
+            UpdateMuteVisuals(_isMuted);
 
             // PTT indicator
             PttIndicator.Visibility = s.PushToTalkEnabled ? Visibility.Visible : Visibility.Collapsed;

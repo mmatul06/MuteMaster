@@ -64,6 +64,10 @@ namespace MuteMaster.Models
         [JsonPropertyName("overlayTransparency")]
         public double OverlayTransparency { get; set; } = 0.72;
 
+        /// <summary>Which mic indicator the overlay draws.</summary>
+        [JsonPropertyName("overlayIconStyle")]
+        public OverlayIconStyle OverlayIconStyle { get; set; } = OverlayIconStyle.Classic;
+
         [JsonPropertyName("overlayLevelBarsEnabled")]
         public bool OverlayLevelBarsEnabled { get; set; } = true;
 
@@ -120,6 +124,22 @@ namespace MuteMaster.Models
 
         [JsonPropertyName("theme")]
         public AppTheme Theme { get; set; } = AppTheme.Dark;
+    }
+
+    public enum OverlayIconStyle
+    {
+        /// <summary>Tinted disc behind an outline mic.</summary>
+        Classic,
+        /// <summary>The mic outline on its own.</summary>
+        Glyph,
+        /// <summary>Filled tile with a knocked-out mic.</summary>
+        Badge,
+        /// <summary>Colour only.</summary>
+        Dot,
+        /// <summary>Ring that thickens with your voice; replaces the level bars.</summary>
+        Ring,
+        /// <summary>Words rather than a symbol.</summary>
+        Label
     }
 
     public enum OverlayCorner

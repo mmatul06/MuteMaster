@@ -455,6 +455,14 @@
                                 </StackPanel>
                             </Grid>
                             <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,6"/>
+                            <!-- Icon style -->
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="Icon style" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="IconStyleCombo" Width="150" HorizontalAlignment="Right"
+                                          SelectionChanged="IconStyle_Changed"/>
+                            </Grid>
+                            <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,8"/>
+
                             <!-- Level bars -->
                             <Grid Margin="0,0,0,8">
                                 <StackPanel>
@@ -483,7 +491,11 @@
                             </Grid>
                             <Separator Background="{DynamicResource BorderColor}" Height="0.5" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,6">
-                                <TextBlock Text="Level bars" Style="{StaticResource RowLabel}"/>
+                                <StackPanel>
+                                    <TextBlock Text="Level bars" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock Text="Slightly more CPU, and Windows shows the mic-in-use icon in the tray"
+                                               Style="{StaticResource RowSub}" TextWrapping="Wrap" MaxWidth="210"/>
+                                </StackPanel>
                                 <ToggleButton x:Name="LevelBarsToggle" Style="{StaticResource ToggleBtn}"
                                               HorizontalAlignment="Right" Checked="LevelBars_Changed" Unchecked="LevelBars_Changed"/>
                             </Grid>

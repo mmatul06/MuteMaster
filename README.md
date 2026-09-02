@@ -51,6 +51,7 @@ Extract the zip and run `MuteMaster.exe` — no installer required.
 ### Overlay
 - Minimal, always-on-top semi-transparent overlay showing mic mute status
 - Real-time microphone level bars with live pulsing visualization (toggleable)
+- Six overlay icon styles to choose from, including a ring that pulses with your voice
 - Push to talk indicator badge on overlay
 - Fully adjustable size and transparency
 - Drag the overlay anywhere on screen, or snap to a corner (TL, TR, BL, BR) with X/Y offset fine-tuning
