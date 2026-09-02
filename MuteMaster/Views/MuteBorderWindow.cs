@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using MuteMaster.Core;
+using MuteMaster.Models;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -18,6 +19,10 @@ namespace MuteMaster.Views
     /// with a window region: the window physically only exists on the frame, so
     /// there is nothing to composite over the desktop and nothing to click
     /// through in the first place.
+    ///
+    /// Geometry is applied in OnSourceInitialized — after the handle exists but
+    /// before the window is painted. Configuring it after Show() briefly
+    /// displayed a default-sized solid rectangle before the region was carved.
     /// </summary>
     internal sealed class MuteBorderWindow : Window
     {
@@ -27,7 +32,7 @@ namespace MuteMaster.Views
         private const int WS_EX_TOOLWINDOW  = 0x00000080;
 
         private const uint SWP_NOACTIVATE = 0x0010;
-        private const uint SWP_SHOWWINDOW = 0x0040;
+        private const uint SWP_NOZORDER   = 0x0004;
         private static readonly IntPtr HWND_TOPMOST = new(-1);
 
         private const int RGN_DIFF = 4;
@@ -47,10 +52,14 @@ namespace MuteMaster.Views
         [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
 
         private readonly ScreenInfo _screen;
+        private readonly int _thicknessDip;
+        private readonly bool _hideFromCapture;
 
-        public MuteBorderWindow(ScreenInfo screen)
+        public MuteBorderWindow(ScreenInfo screen, Brush brush, int thicknessDip, bool hideFromCapture)
         {
             _screen = screen;
+            _thicknessDip = thicknessDip;
+            _hideFromCapture = hideFromCapture;
 
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -58,13 +67,35 @@ namespace MuteMaster.Views
             ShowActivated = false;
             Topmost = true;
             Title = "MuteMaster Mute Border";
-            Background = Brushes.Red;
-        }
-
-        public void Apply(Brush brush, int thicknessDip, bool hideFromCapture)
-        {
             Background = brush;
 
+            // Placed by SetWindowPos in device pixels, but give WPF matching
+            // values so it has nothing of its own to impose on first show.
+            double scale = _screen.DpiScale > 0 ? _screen.DpiScale : 1.0;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = _screen.MonitorLeft / scale;
+            Top = _screen.MonitorTop / scale;
+            Width = _screen.MonitorWidth / scale;
+            Height = _screen.MonitorHeight / scale;
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            ApplyGeometry();
+        }
+
+        /// <summary>Re-asserts geometry and z-order; cheap and idempotent.</summary>
+        public void Reveal()
+        {
+            Visibility = Visibility.Visible;
+            ApplyGeometry();
+        }
+
+        public void Conceal() => Visibility = Visibility.Hidden;
+
+        private void ApplyGeometry()
+        {
             var hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd == IntPtr.Zero) return;
 
@@ -73,7 +104,7 @@ namespace MuteMaster.Views
                 style | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
 
             // A shared screen should not show the viewer's own mute frame.
-            try { SetWindowDisplayAffinity(hwnd, hideFromCapture ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE); }
+            try { SetWindowDisplayAffinity(hwnd, _hideFromCapture ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE); }
             catch { }
 
             int w = _screen.MonitorWidth;
@@ -81,13 +112,12 @@ namespace MuteMaster.Views
             try
             {
                 SetWindowPos(hwnd, HWND_TOPMOST,
-                    _screen.MonitorLeft, _screen.MonitorTop, w, h,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    _screen.MonitorLeft, _screen.MonitorTop, w, h, SWP_NOACTIVATE);
             }
             catch { }
 
-            ApplyHollowRegion(hwnd, w, h,
-                Math.Max(1, (int)Math.Round(thicknessDip * (_screen.DpiScale > 0 ? _screen.DpiScale : 1.0))));
+            double scale = _screen.DpiScale > 0 ? _screen.DpiScale : 1.0;
+            ApplyHollowRegion(hwnd, w, h, Math.Max(1, (int)Math.Round(_thicknessDip * scale)));
         }
 
         private static void ApplyHollowRegion(IntPtr hwnd, int width, int height, int thickness)
@@ -119,6 +149,10 @@ namespace MuteMaster.Views
     /// <summary>
     /// Owns one <see cref="MuteBorderWindow"/> per monitor and keeps that set in
     /// step with the mute state, the settings, and the attached displays.
+    ///
+    /// The windows outlive individual mute toggles and are simply shown and
+    /// hidden. Rebuilding them per toggle meant a freshly created window was
+    /// briefly visible before its region was carved.
     /// </summary>
     internal sealed class MuteBorderManager : IDisposable
     {
@@ -126,6 +160,13 @@ namespace MuteMaster.Views
         private DispatcherTimer? _rebuildTimer;
         private bool _muted;
         private bool _disposed;
+
+        // What the current window set was built for, so unrelated settings
+        // changes do not tear it down.
+        private string _builtColor = string.Empty;
+        private int _builtThickness = -1;
+        private bool _builtHideFromCapture;
+        private int _builtScreenCount = -1;
 
         public MuteBorderManager()
         {
@@ -138,40 +179,54 @@ namespace MuteMaster.Views
             Refresh();
         }
 
-        /// <summary>Rebuilds from scratch so colour and thickness changes land.</summary>
-        public void ApplySettings()
-        {
-            Teardown();
-            Refresh();
-        }
+        public void ApplySettings() => Refresh();
 
         private void Refresh()
         {
             if (_disposed) return;
 
             var settings = SettingsManager.Current;
-            if (!settings.MuteBorderEnabled || !_muted)
+            if (!settings.MuteBorderEnabled)
             {
                 Teardown();
                 return;
             }
 
-            var screens = WpfScreen.GetAllScreens();
-            if (_windows.Count != screens.Count) Teardown();
+            EnsureWindows(settings);
 
-            if (_windows.Count == 0)
+            foreach (var window in _windows)
             {
-                foreach (var screen in screens)
-                {
-                    var window = new MuteBorderWindow(screen);
-                    _windows.Add(window);
-                    window.Show();
-                }
+                if (_muted) window.Reveal();
+                else window.Conceal();
             }
+        }
+
+        private void EnsureWindows(AppSettings settings)
+        {
+            var screens = WpfScreen.GetAllScreens();
+
+            bool matches = _windows.Count > 0
+                           && _builtScreenCount == screens.Count
+                           && _builtThickness == settings.MuteBorderThickness
+                           && _builtHideFromCapture == settings.MuteBorderHideFromCapture
+                           && _builtColor == settings.MuteBorderColor;
+            if (matches) return;
+
+            Teardown();
 
             var brush = BuildBrush(settings.MuteBorderColor);
-            for (int i = 0; i < _windows.Count && i < screens.Count; i++)
-                _windows[i].Apply(brush, settings.MuteBorderThickness, settings.MuteBorderHideFromCapture);
+            foreach (var screen in screens)
+            {
+                // Deliberately not shown here: the first Reveal creates the
+                // handle, and OnSourceInitialized configures it before paint.
+                _windows.Add(new MuteBorderWindow(
+                    screen, brush, settings.MuteBorderThickness, settings.MuteBorderHideFromCapture));
+            }
+
+            _builtScreenCount = screens.Count;
+            _builtThickness = settings.MuteBorderThickness;
+            _builtHideFromCapture = settings.MuteBorderHideFromCapture;
+            _builtColor = settings.MuteBorderColor;
         }
 
         private static Brush BuildBrush(string hex)
@@ -196,6 +251,10 @@ namespace MuteMaster.Views
                 try { window.Close(); } catch { }
             }
             _windows.Clear();
+
+            _builtScreenCount = -1;
+            _builtThickness = -1;
+            _builtColor = string.Empty;
         }
 
         private void OnDisplaySettingsChanged(object? sender, EventArgs e)
