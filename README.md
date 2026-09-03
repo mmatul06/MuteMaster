@@ -14,6 +14,11 @@
 
 ![Overlay](Screenshots/overlay.png)
 
+Six overlay icon styles, each shown live and muted. The level ring carries the
+mic level in its own thickness; every other style keeps the level bars.
+
+![Overlay icon styles](Screenshots/overlay-styles.png)
+
 ![Settings](Screenshots/settings.png)
 
 ![About](Screenshots/about.png)
@@ -38,6 +43,21 @@ Windows will not ask for administrator rights.
 ---
 
 ## Features
+
+- **System-wide mute** for microphone and speakers through Windows Core Audio,
+  whatever app has focus
+- **Hotkeys that need not steal your keys**: single keys, modifier combos, or
+  mouse buttons 4, 5 and middle click
+- **Push to talk** and **push to mute**, the cough button for when you need it
+- **An overlay you can read at a glance**, in six icon styles, with a live mic
+  level and a position you can drag
+- **Optional red screen border** while muted, on every monitor, and hidden from
+  screen shares and recordings
+- **See which apps are holding your mic open**, without opening anything
+- **Switch the default microphone or speakers** straight from the tray
+
+<details>
+<summary><b>Full feature list</b></summary>
 
 ### Audio Control
 - Global microphone mute/unmute: Affects all apps system-wide via Windows Core Audio (WASAPI)
@@ -78,6 +98,8 @@ Windows will not ask for administrator rights.
 - Autostart with Windows
 - High process priority mode
 - Double-click tray icon to open settings
+
+</details>
 
 ---
 
